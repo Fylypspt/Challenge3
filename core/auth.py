@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -6,8 +7,8 @@ from fastapi import Depends, HTTPException, Request, Response
 from pwdlib import PasswordHash
 from pydantic import BaseModel
 
-from config import LOGIN_HOURS
-from database import find_user
+from core.config import LOGIN_HOURS, LOGIN_LOCK_S, LOGIN_MAX_FAILS
+from core.database import find_user
 
 COOKIE_NAME = "access_token"
 
@@ -15,19 +16,35 @@ password_hash = PasswordHash.recommended()
 # Checked when the username doesn't exist, so a wrong username takes as long as a wrong password
 DUMMY_HASH = password_hash.hash("not-a-real-password")
 
+# username -> times of recent wrong passwords
+failed_logins: dict[str, list[float]] = {}
+
 
 class LoginForm(BaseModel):
     username: str
     password: str
 
 
+def check_not_locked(username: str) -> None:
+    now = time.monotonic()
+    recent = [moment for moment in failed_logins.get(username, []) if now - moment < LOGIN_LOCK_S]
+    failed_logins[username] = recent
+    if len(recent) >= LOGIN_MAX_FAILS:
+        minutes = LOGIN_LOCK_S // 60
+        raise HTTPException(status_code=429, detail=f"Too many wrong tries, wait {minutes} minutes")
+
+
 def log_in(form: LoginForm, response: Response) -> dict:
+    check_not_locked(form.username)
+
     user = find_user(form.username)
     stored_hash = user["password_hash"] if user else DUMMY_HASH
     password_ok = password_hash.verify(form.password, stored_hash)
     if user is None or not password_ok:
+        failed_logins.setdefault(form.username, []).append(time.monotonic())
         raise HTTPException(status_code=401, detail="Wrong username or password")
 
+    failed_logins.pop(form.username, None)
     token = jwt.encode(
         {
             "sub": user["username"],
@@ -64,5 +81,5 @@ def current_user(request: Request) -> dict:
 
 def manager_only(user: dict = Depends(current_user)) -> dict:
     if user["role"] != "manager":
-        raise HTTPException(status_code=403, detail="Only a manager can see this")
+        raise HTTPException(status_code=403, detail="Only a manager can do this")
     return user

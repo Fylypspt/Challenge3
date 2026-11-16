@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from config import MAX_GAP_S
-from models import StatusMessage
+from core.config import MAX_GAP_S
+from core.models import StatusMessage
 
 last_ts: dict[str, datetime] = {}
 

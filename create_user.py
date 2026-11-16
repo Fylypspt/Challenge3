@@ -1,8 +1,8 @@
 import getpass
 import sqlite3
 
-from auth import password_hash
-from database import add_user, create_tables
+from core.auth import password_hash
+from core.database import add_user, create_tables
 
 ROLES = ("operator", "manager")
 MIN_PASSWORD_LENGTH = 8

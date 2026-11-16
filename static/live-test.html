@@ -8,6 +8,7 @@
   [hidden] { display: none !important; }
   body { font-family: system-ui, sans-serif; margin: 24px; color: #1C2024; }
   h1 { font-size: 20px; font-weight: 600; }
+  h2 { font-size: 16px; font-weight: 600; margin-top: 24px; }
   form, #session { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
   input, button { font: inherit; padding: 6px 10px; }
   #message { color: #C0262D; min-height: 1.4em; }
@@ -43,6 +44,8 @@
     <thead><tr><th>Machine</th><th>State</th><th>Power</th><th>Last message</th><th>Command</th></tr></thead>
     <tbody id="machines"></tbody>
   </table>
+  <h2>Open alerts</h2>
+  <ul id="alerts"><li id="no-alerts">No open alerts</li></ul>
 </div>
 
 <script>
@@ -101,6 +104,22 @@
     source.onopen = () => showConnection(true);
     source.onerror = () => showConnection(false);
     source.onmessage = (event) => update(JSON.parse(event.data));
+    source.addEventListener("alert", (event) => showAlert(JSON.parse(event.data)));
+  }
+
+  const alertItems = {};
+  function showAlert(alert) {
+    const list = document.getElementById("alerts");
+    if (alert.solved_at) {
+      if (alertItems[alert.id]) alertItems[alert.id].remove();
+      delete alertItems[alert.id];
+    } else if (!alertItems[alert.id]) {
+      const item = document.createElement("li");
+      item.textContent = `${alert.machine_id}: ${alert.message}`;
+      list.appendChild(item);
+      alertItems[alert.id] = item;
+    }
+    document.getElementById("no-alerts").hidden = Object.keys(alertItems).length > 0;
   }
 
   function showLogin() {

@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 
 class StatusMessage(BaseModel):
@@ -19,6 +19,14 @@ class StatusMessage(BaseModel):
     zone_temps_c: list[float] | None = None
     setpoint_c: float | None = None
     recipe: str | None = None
+
+    @field_validator("ts")
+    @classmethod
+    def ts_in_utc(cls, value: datetime) -> datetime:
+        # Every time is saved in UTC, so sorting and comparing always works
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
 
 def read_status(topic: str, payload: bytes) -> StatusMessage | None:

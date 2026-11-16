@@ -4,15 +4,14 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from config import CONFIRM_AFTER_S
-from database import update_audit_result
-from live import latest_status, offline
+from core.config import CONFIRM_AFTER_S, SLEEP_STATES
+from core.database import update_audit_result
+from core.live import latest_status, offline
 
 ALLOWED_ROLES = {
     "sleep": {"operator", "manager"},
     "wake": {"operator", "manager"},
 }
-SLEEP_STATES = {"eco_sleep", "standby"}
 
 waiting_for_confirmation: set[asyncio.Task] = set()
 
@@ -40,8 +39,7 @@ def is_confirmed(machine_id: str, action: str) -> bool:
 
 
 async def confirm_later(audit_id: int, machine_id: str, action: str) -> None:
-    checks = CONFIRM_AFTER_S * 2
-    for _ in range(checks):
+    for _ in range(CONFIRM_AFTER_S * 2):
         await asyncio.sleep(0.5)
         if is_confirmed(machine_id, action):
             update_audit_result(audit_id, "Confirmed")

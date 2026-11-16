@@ -1,5 +1,6 @@
 PRAGMA journal_mode = WAL;
 
+-- One row per status message, kept for 7 days
 CREATE TABLE IF NOT EXISTS readings (
     id INTEGER PRIMARY KEY,
     machine_id TEXT NOT NULL,
@@ -14,6 +15,34 @@ CREATE TABLE IF NOT EXISTS readings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_readings_machine_ts ON readings (machine_id, ts);
+CREATE INDEX IF NOT EXISTS idx_readings_ts ON readings (ts);
+
+-- After 7 days the readings become one row per minute per state
+CREATE TABLE IF NOT EXISTS readings_minute (
+    machine_id TEXT NOT NULL,
+    minute_start TEXT NOT NULL,
+    state TEXT NOT NULL,
+    avg_power_w REAL NOT NULL,
+    seconds INTEGER NOT NULL,
+    energy_wh REAL NOT NULL,
+    product_count INTEGER NOT NULL,
+    start_count INTEGER NOT NULL,
+    PRIMARY KEY (machine_id, minute_start, state)
+);
+
+-- Both tables together, so reports work the same for new and old data
+CREATE VIEW IF NOT EXISTS all_readings AS
+    SELECT machine_id, ts, state, power_w, 1 AS seconds, step_energy_wh AS energy_wh
+    FROM readings
+    UNION ALL
+    SELECT machine_id, minute_start AS ts, state, avg_power_w AS power_w, seconds, energy_wh
+    FROM readings_minute;
+
+CREATE TABLE IF NOT EXISTS machines (
+    machine_id TEXT PRIMARY KEY,
+    machine_type TEXT NOT NULL CHECK (machine_type IN ('conveyor', 'furnace')),
+    first_seen TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
@@ -29,4 +58,27 @@ CREATE TABLE IF NOT EXISTS audit_log (
     machine_id TEXT NOT NULL,
     action TEXT NOT NULL,
     result TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY,
+    machine_id TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('estop', 'temperature', 'offline', 'jam')),
+    message TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    solved_at TEXT
+);
+
+-- Settings for the whole factory, like the electricity price
+CREATE TABLE IF NOT EXISTS settings (
+    name TEXT PRIMARY KEY,
+    value REAL NOT NULL
+);
+
+-- Settings per machine, like the idle and sleep timers
+CREATE TABLE IF NOT EXISTS machine_settings (
+    machine_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    value REAL NOT NULL,
+    PRIMARY KEY (machine_id, name)
 );
