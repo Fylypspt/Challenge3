@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live test</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; color: #1C2024; }
+  h1 { font-size: 20px; font-weight: 600; }
+  #connection { padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+  #connection.ok { background: #E7F1EC; color: #1F5F4A; }
+  #connection.lost { background: #FDECEC; color: #C0262D; }
+  table { border-collapse: collapse; min-width: 480px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #E4E6EA; }
+  th { background: #F7F7F8; }
+  tr.offline td { color: #697178; }
+</style>
+</head>
+<body>
+<h1>Live test</h1>
+<p>A temporary page to see the SSE stream working. The Svelte dashboard replaces it later.</p>
+<div id="connection">Connecting…</div>
+<table>
+  <thead><tr><th>Machine</th><th>State</th><th>Power</th><th>Last message</th></tr></thead>
+  <tbody id="machines"></tbody>
+</table>
+<script>
+  const rows = {};
+  const connection = document.getElementById("connection");
+
+  function showConnection(ok) {
+    connection.className = ok ? "ok" : "lost";
+    connection.textContent = ok ? "Connected, live data" : "Connection lost, reconnecting";
+  }
+
+  function update(status) {
+    let row = rows[status.machine_id];
+    if (!row) {
+      row = document.createElement("tr");
+      for (let i = 0; i < 4; i++) row.appendChild(document.createElement("td"));
+      document.getElementById("machines").appendChild(row);
+      rows[status.machine_id] = row;
+    }
+    const cells = row.children;
+    cells[0].textContent = status.machine_id;
+    cells[1].textContent = status.state;
+    if (status.power_w !== undefined) cells[2].textContent = status.power_w + " W";
+    if (status.ts) cells[3].textContent = new Date(status.ts).toLocaleTimeString("nl-NL");
+    row.className = status.state === "offline" ? "offline" : "";
+  }
+
+  const source = new EventSource("/stream");
+  source.onopen = () => showConnection(true);
+  source.onerror = () => showConnection(false);
+  source.onmessage = (event) => update(JSON.parse(event.data));
+</script>
+</body>
+</html>
