@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 from config import CO2_KG_PER_KWH, PRICE_EUR_PER_KWH
@@ -34,6 +35,37 @@ def save_reading(status: StatusMessage, step_wh: float) -> None:
         ),
     )
     db.commit()
+
+
+def find_user(username: str) -> sqlite3.Row | None:
+    return db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+
+
+def add_user(username: str, password_hash: str, role: str) -> None:
+    db.execute(
+        "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+        (username, password_hash, role),
+    )
+    db.commit()
+
+
+def write_audit_log(username: str, machine_id: str, action: str, result: str) -> int:
+    cursor = db.execute(
+        "INSERT INTO audit_log (ts, username, machine_id, action, result) VALUES (?, ?, ?, ?, ?)",
+        (datetime.now(timezone.utc).isoformat(), username, machine_id, action, result),
+    )
+    db.commit()
+    return cursor.lastrowid
+
+
+def update_audit_result(audit_id: int, result: str) -> None:
+    db.execute("UPDATE audit_log SET result = ? WHERE id = ?", (result, audit_id))
+    db.commit()
+
+
+def audit_log_entries(limit: int = 100) -> list[dict]:
+    rows = db.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(row) for row in rows]
 
 
 def today_totals() -> list[dict]:
