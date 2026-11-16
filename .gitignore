@@ -6,6 +6,8 @@ mosquitto/passwd
 .venv/
 __pycache__/
 *.db
+*.db-wal
+*.db-shm
 
 # Mac
 .DS_Store
