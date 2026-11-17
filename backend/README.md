@@ -17,13 +17,13 @@ ESP32s ──MQTT──▶ Mosquitto ──▶ FastAPI ──▶ SQLite
 
 ## Set up on your own computer
 
-Run every command from the project folder.
+Run every command from the backend folder (Challenge3/backend).
 
 **1. Get the code and the Python packages**
 
 ```bash
-git clone https://github.com/HugoMolin15/greenfactory-pi.git
-cd greenfactory-pi
+git clone https://github.com/Fylypspt/Challenge3.git
+cd Challenge3/backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -132,7 +132,7 @@ Everything except `/health` and `/login` needs a login. All of them are describe
 ## Project structure
 
 ```
-greenfactory-pi/
+backend/
 ├── main.py            starts FastAPI and the background tasks
 ├── create_user.py     makes a dashboard user
 ├── schema.sql         all database tables

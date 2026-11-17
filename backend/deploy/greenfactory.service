@@ -10,9 +10,9 @@ Wants=network-online.target
 
 [Service]
 User=pi
-WorkingDirectory=/home/pi/greenfactory-pi
-EnvironmentFile=/home/pi/greenfactory-pi/.env
-ExecStart=/home/pi/greenfactory-pi/.venv/bin/fastapi run main.py --host 0.0.0.0 --port 8000
+WorkingDirectory=/home/pi/Challenge3/backend
+EnvironmentFile=/home/pi/Challenge3/backend/.env
+ExecStart=/home/pi/Challenge3/backend/.venv/bin/fastapi run main.py --host 0.0.0.0 --port 8000
 Restart=always
 RestartSec=3
 
