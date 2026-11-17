@@ -1,0 +1,20 @@
+# systemd service for the Raspberry Pi. Not tested on a Pi yet.
+# Change "pi" to your own username on the Pi, then:
+#   sudo cp deploy/greenfactory.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now greenfactory
+[Unit]
+Description=Green Factory FastAPI
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/greenfactory-pi
+EnvironmentFile=/home/pi/greenfactory-pi/.env
+ExecStart=/home/pi/greenfactory-pi/.venv/bin/fastapi run main.py --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

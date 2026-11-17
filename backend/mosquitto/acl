@@ -1,0 +1,12 @@
+# FastAPI reads all machines, sends commands and settings
+user fastapi
+topic read factory/+/status
+topic read factory/+/online
+topic write factory/+/command
+topic write factory/+/config
+
+# Every machine only uses its own topics
+pattern write factory/%u/status
+pattern write factory/%u/online
+pattern read factory/%u/command
+pattern read factory/%u/config

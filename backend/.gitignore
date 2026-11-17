@@ -1,0 +1,13 @@
+# Secrets: made again on every computer
+.env
+mosquitto/passwd
+
+# Made by Python and FastAPI, not your code
+.venv/
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
+
+# Mac
+.DS_Store
