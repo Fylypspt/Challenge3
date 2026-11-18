@@ -68,6 +68,39 @@ python create_user.py
 
 Then open http://localhost:8000/static/live-test.html and log in. All endpoints can be tried at http://localhost:8000/docs.
 
+## Test data without the ESP32s
+
+The simulator pretends to be `conveyor_1` and `furnace_1`. It logs in to Mosquitto with their own usernames and sends the same status message as the real machines every second, so FastAPI and the dashboard can't tell the difference. It also follows sleep and wake commands and the settings FastAPI sends.
+
+**1. Give the simulated machines a password.** Put the passwords you used in step 2 in your `.env`:
+
+```text
+MQTT_PASSWORD_CONVEYOR_1=...
+MQTT_PASSWORD_FURNACE_1=...
+```
+
+**2. Start it** (in a third terminal, while Mosquitto and FastAPI run)
+
+```bash
+source .venv/bin/activate
+set -a; source .env; set +a
+python -m simulator
+```
+
+Products arrive in busy stretches with quiet gaps in between, so the conveyor goes `active`, `idle` and `eco_sleep` by itself, and the furnace goes between `baking` and `hot_idle`. Type a command and press Enter to test the alerts and states:
+
+| Command | What happens |
+|---|---|
+| `estop conveyor`, `estop furnace` | Press or release the emergency stop |
+| `jam` | A product gets stuck on the conveyor (jam alert after 10 s), again to free it |
+| `hot` | Zone 2 of the furnace goes 15 °C over the setpoint, again to fix it |
+| `offline conveyor`, `offline furnace` | The machine stops sending, again to bring it back |
+| `sleep <machine>`, `wake <machine>` | Like the dashboard button, but without the audit log |
+| `busy`, `quiet`, `auto` | More products, fewer products, or the normal mix |
+| `status`, `help`, `quit` | Show the states, show the commands, stop |
+
+Stop the simulator when the real ESP32s are connected, they use the same usernames.
+
 ## The MQTT contract with the ESP32s
 
 | Topic | Who sends | Who reads | QoS | Retained | Payload |
@@ -152,6 +185,7 @@ backend/
 │   ├── commands.py        sleep and wake checks and confirmation
 │   └── cleanup.py         nightly cleanup of old per second data
 ├── routes/            the endpoints the dashboard calls
+├── simulator/         fake conveyor and furnace for testing without ESP32s
 ├── static/            temporary test page
 ├── mosquitto/         broker config and ACL (passwd is not in Git)
 └── deploy/            files for the Raspberry Pi
