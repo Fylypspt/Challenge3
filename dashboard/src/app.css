@@ -1,3 +1,51 @@
+/* Colors, text and shapes from the Figma design (Dashboard - Green factory).
+   Use them with var(), for example: color: var(--color-text); */
+:root {
+  /* Text */
+  --color-text: #1c2024;
+  --color-text-nav: #3a4148;
+  --color-text-muted: #5b636b;
+  --color-text-faint: #697178;
+
+  /* Surfaces and lines */
+  --color-background: #ffffff;
+  --color-sidebar: #f7f7f8;
+  --color-border: #e4e6ea;
+  --color-border-input: #8e959d;
+  --color-divider: #eef0f2;
+
+  /* Brand and meaning */
+  --color-primary: #1f5f4a;
+  --color-saved: #1f5f4a;
+  --color-wasted: #a05408;
+  --color-danger: #c0262d;
+  --color-danger-background: #fdecec;
+  --color-danger-border: #f1b5b5;
+
+  /* Machine states: text on top of a light background */
+  --color-state-running-background: #eef0f2;
+  --color-state-running-text: #3a4148;
+  --color-state-idle-background: #fdf3e3;
+  --color-state-idle-text: #a05408;
+  --color-state-sleep-background: #eaf2fb;
+  --color-state-sleep-text: #2a6cb0;
+
+  /* Bars in "time in each state today" */
+  --color-bar-running: #8a929a;
+  --color-bar-idle: #c47a16;
+  --color-bar-sleep: #5b8fcb;
+
+  /* Text */
+  --font: 'IBM Plex Sans', system-ui, sans-serif;
+
+  /* Shapes */
+  --radius-small: 4px;
+  --radius: 6px;
+  --radius-card: 8px;
+  --height-input: 56px;
+  --height-button: 60px;
+}
+
 *,
 *::before,
 *::after {
@@ -6,5 +54,7 @@
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font);
+  color: var(--color-text);
+  background: var(--color-background);
 }

@@ -1,4 +1,7 @@
 import { mount } from 'svelte'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/500.css'
+import '@fontsource/ibm-plex-sans/600.css'
 import './app.css'
 import App from './App.svelte'
 
