@@ -1,0 +1,147 @@
+<script>
+    // The top of every page: title, and on live pages the live indicator and the clock.
+    import Icon from './Icon.svelte'
+    import { clock } from '../data/clock.svelte.js'
+    import { formatClock } from '../data/format.js'
+    import { isConnectionLost, live } from '../data/live.svelte.js'
+
+    /**
+     * @type {{
+     *   title: string,
+     *   subtitle?: string,
+     *   backHref?: string,
+     *   isLivePage?: boolean,
+     *   badge?: import('svelte').Snippet,
+     *   actions?: import('svelte').Snippet,
+     * }}
+     */
+    let { title, subtitle = '', backHref, isLivePage = false, badge, actions } = $props()
+
+    let isLost = $derived(isConnectionLost(clock.now))
+    let secondsSinceUpdate = $derived(
+        live.lastMessageAt === null ? null : Math.max(0, Math.round((clock.now - live.lastMessageAt) / 1000)),
+    )
+</script>
+
+<header>
+    {#if backHref}
+        <a class="back" href={backHref} aria-label="Back to the overview">
+            <Icon name="back" size={22} />
+        </a>
+    {/if}
+
+    <div class="title">
+        <div class="title-row">
+            <h1>{title}</h1>
+            {@render badge?.()}
+        </div>
+        {#if subtitle}
+            <p class="subtitle">{subtitle}</p>
+        {/if}
+    </div>
+
+    {#if isLivePage}
+        <p class="live" role="status">
+            {#if isLost}
+                <span class="dot off"></span>
+                Not live
+            {:else if live.isConnected}
+                <span class="dot"></span>
+                Live{secondsSinceUpdate === null ? '' : `, updated ${secondsSinceUpdate} s ago`}
+            {:else}
+                <span class="dot off"></span>
+                Connecting...
+            {/if}
+        </p>
+        <p class="clock">{formatClock(clock.now)}</p>
+    {/if}
+
+    {@render actions?.()}
+</header>
+
+<style>
+    header {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px 16px;
+    }
+
+    .back {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 52px;
+        height: 52px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius);
+        color: var(--color-text-nav);
+    }
+
+    .back:hover {
+        background: var(--color-sidebar);
+    }
+
+    .back:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    .title {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .title-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    h1 {
+        margin: 0;
+        font-size: 26px;
+        font-weight: 600;
+    }
+
+    p {
+        margin: 0;
+    }
+
+    .subtitle {
+        margin-top: 2px;
+        color: var(--color-text-muted);
+        font-size: 14px;
+    }
+
+    .live {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius);
+        color: var(--color-text-muted);
+        font-size: 13px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--color-primary);
+    }
+
+    .dot.off {
+        background: var(--color-text-faint);
+    }
+
+    .clock {
+        color: var(--color-text-muted);
+        font-size: 15px;
+        font-weight: 600;
+    }
+</style>
