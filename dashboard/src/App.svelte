@@ -1,58 +1,137 @@
 <script>
+    /** @import { Machine, User } from './lib/data/types.js' */
     import { onMount } from 'svelte'
-    import LoginPage from './lib/LoginPage.svelte'
+    import SideMenu from './lib/layout/SideMenu.svelte'
+    import AlertsPage from './lib/pages/AlertsPage.svelte'
+    import AuditLogPage from './lib/pages/AuditLogPage.svelte'
+    import HistoryPage from './lib/pages/HistoryPage.svelte'
+    import LoginPage from './lib/pages/LoginPage.svelte'
+    import MachinePage from './lib/pages/MachinePage.svelte'
+    import OverviewPage from './lib/pages/OverviewPage.svelte'
+    import PlaceholderPage from './lib/pages/PlaceholderPage.svelte'
+    import SettingsPage from './lib/pages/SettingsPage.svelte'
+    import { getJson, postJson } from './lib/data/api.js'
+    import { clearLive, live, seedStatuses, startLive } from './lib/data/live.svelte.js'
 
-    let health = $state(null)
-    let error = $state('')
+    const MANAGER_PAGES = ['/settings', '/audit-log']
 
-    /** @type {{ username: string, role: string } | null} */
-    let user = $state(null)
+    let user = $state(/** @type {User | null} */ (null))
     let isCheckingLogin = $state(true)
 
-    async function checkHealth() {
-        try {
-            const response = await fetch('/health')
-            if(!response.ok){
-                throw new Error('Bad response')
-            }
-            health = await response.json()
-        } catch{
-            error = "Backend not reachable"
-        }
+    /** @type {Machine[]} */
+    let machines = $state([])
+    let isLoadingMachines = $state(true)
+
+    // The page is in the address after the #, like #/overview, so the back button works
+    let currentPath = $state(readPath())
+
+    function readPath() {
+        return window.location.hash.slice(1) || '/overview'
     }
+
+    let page = $derived(MANAGER_PAGES.includes(currentPath) && user?.role !== 'manager' ? '/overview' : currentPath)
+
+    let openAlertCount = $derived(Object.keys(live.alerts).length)
+    let machineOnPage = $derived(
+        page.startsWith('/machines/') ? machines.find((machine) => `/machines/${machine.machine_id}` === page) : undefined,
+    )
 
     async function checkLogin() {
         try {
-            const response = await fetch('/me')
-            if (response.ok) {
-                user = await response.json()
-            }
+            user = await getJson('/me')
         } catch {
             user = null
         }
         isCheckingLogin = false
     }
 
+    async function loadMachines() {
+        isLoadingMachines = true
+        try {
+            machines = await getJson('/machines')
+            seedStatuses(machines)
+        } catch {
+            machines = []
+        }
+        isLoadingMachines = false
+    }
+
+    function loggedOut() {
+        clearLive()
+        user = null
+        machines = []
+    }
+
+    async function logOut() {
+        try {
+            await postJson('/logout')
+        } catch {
+            // Logged out on this screen anyway, the login cookie also expires by itself
+        }
+        loggedOut()
+    }
+
     onMount(() => {
-        checkHealth()
         checkLogin()
+        const followAddress = () => (currentPath = readPath())
+        window.addEventListener('hashchange', followAddress)
+        return () => window.removeEventListener('hashchange', followAddress)
+    })
+
+    // Start the live data when someone logs in, stop it when they log out
+    $effect(() => {
+        if (!user) return
+        loadMachines()
+        startLive(loggedOut)
+        return () => clearLive()
     })
 </script>
 
 {#if isCheckingLogin}
-    <p>Checking login...</p>
+    <p class="checking">Checking login...</p>
 {:else if user}
-    <h1>Green factory</h1>
-    <p>Logged in as {user.username} ({user.role})</p>
-
-    {#if error}
-        <p>{error}</p>
-    {:else if health}
-        <p>Backend: {health.status}</p>
-        <p>MQTT: {health.mqtt_connected ? 'connected' : 'not connected'}</p>
-    {:else}
-        <p>Checking backend...</p>
-    {/if}
+    <div class="layout">
+        <SideMenu {user} {machines} currentPath={page} {openAlertCount} onLogOut={logOut} />
+        <main>
+            {#if page === '/overview'}
+                <OverviewPage {machines} {isLoadingMachines} />
+            {:else if machineOnPage}
+                {#key machineOnPage.machine_id}
+                    <MachinePage machineId={machineOnPage.machine_id} machineType={machineOnPage.machine_type} />
+                {/key}
+            {:else if page.startsWith('/machines/') && isLoadingMachines}
+                <p class="checking">Loading...</p>
+            {:else if page === '/alerts'}
+                <AlertsPage {machines} />
+            {:else if page === '/history'}
+                <HistoryPage {machines} />
+            {:else if page === '/settings'}
+                <SettingsPage {machines} />
+            {:else if page === '/audit-log'}
+                <AuditLogPage {machines} />
+            {:else}
+                <PlaceholderPage title="Page not found" />
+            {/if}
+        </main>
+    </div>
 {:else}
     <LoginPage onLoggedIn={(loggedInUser) => (user = loggedInUser)} />
 {/if}
+
+<style>
+    .layout {
+        display: flex;
+        min-height: 100vh;
+    }
+
+    main {
+        flex: 1;
+        min-width: 0;
+        padding: 28px;
+    }
+
+    .checking {
+        padding: 28px;
+        color: var(--color-text-muted);
+    }
+</style>
