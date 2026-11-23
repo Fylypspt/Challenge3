@@ -106,11 +106,11 @@
     }
 
     .band.idle {
-        fill: rgb(196 122 22 / 0.18);
+        fill: var(--color-bar-idle);
     }
 
     .band.sleep {
-        fill: rgb(91 143 203 / 0.18);
+        fill: var(--color-bar-sleep);
     }
 
     .grid {

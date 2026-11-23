@@ -231,7 +231,7 @@
                 <section class="panel">
                     <div class="panel-header">
                         <h2 class="panel-title">Zone temperatures</h2>
-                        <span class="legend"><span class="key line"></span>Setpoint</span>
+                        <span class="legend"><span class="key line setpoint"></span>Setpoint</span>
                         <span class="legend">
                             <span class="key range"></span>Allowed range ±{formatNumber(settings.temp_alarm_margin_c ?? 10)} °C
                         </span>
@@ -386,16 +386,20 @@
         background: var(--color-text-nav);
     }
 
+    .key.setpoint {
+        background: var(--color-text);
+    }
+
     .key.range {
-        background: var(--color-bar-running);
+        background: var(--color-border);
     }
 
     .key.idle {
-        background: rgb(196 122 22 / 0.35);
+        background: var(--color-bar-idle);
     }
 
     .key.sleep {
-        background: rgb(91 143 203 / 0.35);
+        background: var(--color-bar-sleep);
     }
 
     .right .button {
