@@ -291,7 +291,7 @@
                     <div><dt>Saved</dt><dd class="text-saved">{formatEnergy(details?.saved_kwh)} kWh</dd></div>
                     {#if !isFurnace}
                         <div>
-                            <dt>Starts this hour</dt>
+                            <dt>Wake-ups, last 60 min</dt>
                             <dd>{startsThisHour ?? '–'} of {settings.max_starts_per_hour ?? '–'}</dd>
                         </div>
                     {/if}
@@ -318,7 +318,7 @@
             The belt stops and uses almost no power instead of {formatPower(status?.power_w)} W. It wakes up by itself when
             a new product is detected.
         </p>
-        <p class="dialog-note">{startsThisHour ?? '–'} of {settings.max_starts_per_hour ?? '–'} starts used this hour</p>
+        <p class="dialog-note">{startsThisHour ?? '–'} of {settings.max_starts_per_hour ?? '–'} wake-ups used in the last 60 min. The limit protects the motor.</p>
     {/if}
 </ConfirmDialog>
 
