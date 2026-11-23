@@ -231,7 +231,7 @@
                 <section class="panel">
                     <div class="panel-header">
                         <h2 class="panel-title">Zone temperatures</h2>
-                        <span class="legend"><span class="key line"></span>Setpoint</span>
+                        <span class="legend"><span class="key line setpoint"></span>Setpoint</span>
                         <span class="legend">
                             <span class="key range"></span>Allowed range ±{formatNumber(settings.temp_alarm_margin_c ?? 10)} °C
                         </span>
@@ -291,7 +291,7 @@
                     <div><dt>Saved</dt><dd class="text-saved">{formatEnergy(details?.saved_kwh)} kWh</dd></div>
                     {#if !isFurnace}
                         <div>
-                            <dt>Starts this hour</dt>
+                            <dt>Wake-ups, last 60 min</dt>
                             <dd>{startsThisHour ?? '–'} of {settings.max_starts_per_hour ?? '–'}</dd>
                         </div>
                     {/if}
@@ -318,7 +318,7 @@
             The belt stops and uses almost no power instead of {formatPower(status?.power_w)} W. It wakes up by itself when
             a new product is detected.
         </p>
-        <p class="dialog-note">{startsThisHour ?? '–'} of {settings.max_starts_per_hour ?? '–'} starts used this hour</p>
+        <p class="dialog-note">{startsThisHour ?? '–'} of {settings.max_starts_per_hour ?? '–'} wake-ups used in the last 60 min. The limit protects the motor.</p>
     {/if}
 </ConfirmDialog>
 
@@ -386,16 +386,20 @@
         background: var(--color-text-nav);
     }
 
+    .key.setpoint {
+        background: var(--color-text);
+    }
+
     .key.range {
-        background: var(--color-bar-running);
+        background: var(--color-border);
     }
 
     .key.idle {
-        background: rgb(196 122 22 / 0.35);
+        background: var(--color-bar-idle);
     }
 
     .key.sleep {
-        background: rgb(91 143 203 / 0.35);
+        background: var(--color-bar-sleep);
     }
 
     .right .button {
