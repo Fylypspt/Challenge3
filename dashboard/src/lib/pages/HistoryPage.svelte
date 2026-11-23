@@ -158,6 +158,7 @@
             : null,
     )
     let savedPerDay = $derived(chosenSavings.reduce((sum, item) => sum + (item.saved_kwh_per_day ?? 0), 0))
+    let co2SavedPerYear = $derived(settings ? savedPerDay * 365 * settings.co2_kg_per_kwh : null)
 
     let mostWaste = $derived.by(() => {
         /** @type {Record<string, number>} */
@@ -270,6 +271,15 @@
                             ? ` × € ${formatMoney(settings.price_eur_per_kwh)}`
                             : ''}
                     </p>
+                    {#if co2SavedPerYear !== null && settings}
+                        <p class="co2-saved">
+                            <span class="co2-value text-saved">{formatNumber(co2SavedPerYear, co2SavedPerYear < 10 ? 1 : 0)} kg</span>
+                            CO₂ less per year
+                        </p>
+                        <p class="note">
+                            {formatEnergy(savedPerDay * 365)} kWh per year × {formatNumber(settings.co2_kg_per_kwh, 2)} kg per kWh
+                        </p>
+                    {/if}
                 {/if}
             </section>
 
@@ -352,6 +362,16 @@
 
     .big {
         font-size: 32px;
+        font-weight: 600;
+    }
+
+    .co2-saved {
+        color: var(--color-text-muted);
+        font-size: 14px;
+    }
+
+    .co2-value {
+        font-size: 20px;
         font-weight: 600;
     }
 
