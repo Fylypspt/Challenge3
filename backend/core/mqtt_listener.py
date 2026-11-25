@@ -4,10 +4,10 @@ import os
 import aiomqtt
 from fastapi import FastAPI
 
-from core import alerts
+from core import alerts, data_quality
 from core.config import MQTT_HOST, MQTT_USERNAME
 from core.database import all_machines, remember_machine, save_reading
-from core.energy import step_energy_wh
+from core.energy import is_repeat, step_energy_wh
 from core.live import mark_offline, status_received
 from core.machine_config import publish_all_configs, publish_machine_config
 from core.models import read_status
@@ -26,6 +26,11 @@ async def handle_status(client: aiomqtt.Client, topic: str, payload: bytes) -> N
     status = read_status(topic, payload)
     if status is None:
         return
+    if is_repeat(status):
+        data_quality.message_skipped(["repeated or out of order"])
+        print(f"Skipped a message on {topic}: same time as or older than the last one")
+        return
+    data_quality.message_accepted()
 
     if status.machine_id not in known_machines:
         known_machines.add(status.machine_id)

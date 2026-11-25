@@ -97,9 +97,56 @@ Products arrive in busy stretches with quiet gaps in between, so the conveyor go
 | `offline conveyor`, `offline furnace` | The machine stops sending, again to bring it back |
 | `sleep <machine>`, `wake <machine>` | Like the dashboard button, but without the audit log |
 | `busy`, `quiet`, `auto` | More products, fewer products, or the normal mix |
+| `scenarios` | Turn random scenarios on or off |
 | `status`, `help`, `quit` | Show the states, show the commands, stop |
 
+**Random scenarios.** Start with `python -m simulator --scenarios` (or type `scenarios`) and every 2 to 10 minutes something happens by itself: busy or quiet traffic, a jam, a hot furnace zone, the furnace put to standby, an emergency stop or a machine going offline. One thing at a time, and it ends by itself. Handy to leave running for hours.
+
 Stop the simulator when the real ESP32s are connected, they use the same usernames.
+
+## Months of history
+
+The live simulator only makes data from now on. To fill the history page, the KPIs and the storage test, `simulator/history.py` writes months of made up data straight into the database. Stop FastAPI first.
+
+```bash
+python -m simulator.history --days 90
+```
+
+- Every day gets a scenario: normal, busy, quiet, one shift, saturday or closed (Sundays are always closed).
+- Random incidents with alerts: jams, emergency stops, a furnace zone that gets too hot, a machine offline, a power cut.
+- The first 21 days run without eco sleep (`--baseline-days`), like the factory before Green Factory, so the history shows the waste go down.
+- The last 7 days are one row per second, older days one row per minute per state, the same as real data after the nightly cleanup.
+- `--list` prints every day with its scenario and incidents. `--seed` gives the same history every time.
+- It stops when there is already data in that period. `--replace` removes it after making a backup next to the database.
+
+## Clean data
+
+`core/models.py` checks every status message before it is saved, with the limits from `core/config.py`. A message is skipped when:
+
+- a field is missing, has the wrong type, or is not a real number (NaN, infinity)
+- `machine_id` has odd characters or doesn't match the topic
+- `state` is not a state of that machine type
+- the time is more than 60 s in the future or more than 1 hour old
+- power is negative or more than the machine can use (200 W conveyor, 5000 W furnace)
+- voltage is more than 10% away from 12 V (conveyor) or 400 V (furnace)
+- a zone temperature is outside 0 to 500 °C, or the setpoint outside 0 to 400 °C
+- the machine already sent a message with the same time or a later one (repeated or out of order)
+
+`GET /data-quality` shows how many messages were saved and skipped since FastAPI started, and why.
+
+Run the tests from the backend folder:
+
+```bash
+python -m unittest discover tests -v
+```
+
+## Storage
+
+How much the Raspberry Pi can store and how it was measured: [docs/storage-measurement.md](docs/storage-measurement.md). Measure it again with:
+
+```bash
+python -m tools.measure_storage
+```
 
 ## The MQTT contract with the ESP32s
 
@@ -158,6 +205,7 @@ Everything except `/health` and `/login` needs a login. All of them are describe
 | `GET /history?start=2026-11-01&end=2026-11-16&group=day` | logged in | Per hour, day or month. Optional `machine_id` |
 | `GET /history.csv?...` | logged in | The same as a CSV file |
 | `GET /savings` | logged in | Expected savings per year |
+| `GET /data-quality` | logged in | Saved and skipped status messages, and why |
 | `GET /settings`, `PUT /settings` | logged in, manager | Electricity price and CO₂ factor |
 | `GET /alerts?open_only=true` | logged in | Alerts: emergency stop, temperature, offline, jam |
 | `GET /audit-log` | manager | Who pressed or changed what, and when |
@@ -172,6 +220,7 @@ backend/
 ├── core/              the logic
 │   ├── config.py          all fixed numbers and defaults
 │   ├── models.py          what a correct status message looks like
+│   ├── data_quality.py    counts saved and skipped messages
 │   ├── mqtt_listener.py   receives messages from Mosquitto
 │   ├── energy.py          energy per message
 │   ├── database.py        SQLite connection, readings, users, audit log
@@ -186,6 +235,10 @@ backend/
 │   └── cleanup.py         nightly cleanup of old per second data
 ├── routes/            the endpoints the dashboard calls
 ├── simulator/         fake conveyor and furnace for testing without ESP32s
+│   └── history.py         months of made up history
+├── tests/             checks for the clean data rules
+├── tools/             measure_storage.py
+├── docs/              storage-measurement.md
 ├── static/            temporary test page
 ├── mosquitto/         broker config and ACL (passwd is not in Git)
 └── deploy/            files for the Raspberry Pi

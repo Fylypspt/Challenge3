@@ -6,6 +6,12 @@ from core.models import StatusMessage
 last_ts: dict[str, datetime] = {}
 
 
+def is_repeat(status: StatusMessage) -> bool:
+    """True when this machine already sent a message with this time or a later one."""
+    previous = last_ts.get(status.machine_id)
+    return previous is not None and status.ts <= previous
+
+
 def step_energy_wh(status: StatusMessage) -> float:
     previous = last_ts.get(status.machine_id)
     if previous is not None and status.ts <= previous:

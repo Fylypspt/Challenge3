@@ -14,6 +14,7 @@ const BACKEND_PATHS = [
   '/today',
   '/history',
   '/savings',
+  '/data-quality',
   '/settings',
   '/alerts',
   '/audit-log',
