@@ -42,6 +42,18 @@ DEFAULT_MACHINE_SETTINGS = {
 }
 
 # Machine states
+MACHINE_STATES = {
+    "conveyor": {"active", "idle", "eco_sleep"},
+    "furnace": {"baking", "hot_idle", "standby"},
+}
 IDLE_STATES = {"idle", "hot_idle"}
 SLEEP_STATES = {"eco_sleep", "standby"}
 TEMPERATURE_CHECK_STATES = {"baking", "hot_idle"}
+
+# Clean data: status messages outside these limits are skipped
+MAX_CLOCK_AHEAD_S = 60
+MAX_MESSAGE_AGE_S = 3600
+NOMINAL_VOLTAGE_V = {"conveyor": 12.0, "furnace": 400.0}
+VOLTAGE_TOLERANCE = 0.10
+MAX_POWER_W = {"conveyor": 200.0, "furnace": 5000.0}
+ZONE_TEMP_RANGE_C = (0.0, 500.0)
