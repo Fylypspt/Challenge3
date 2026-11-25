@@ -10,7 +10,7 @@
     import OverviewPage from './lib/pages/OverviewPage.svelte'
     import PlaceholderPage from './lib/pages/PlaceholderPage.svelte'
     import SettingsPage from './lib/pages/SettingsPage.svelte'
-    import { getJson, postJson } from './lib/data/api.js'
+    import { HttpError, getJson, postJson } from './lib/data/api.js'
     import { clearLive, live, seedStatuses, startLive } from './lib/data/live.svelte.js'
 
     const MANAGER_PAGES = ['/settings', '/audit-log']
@@ -36,12 +36,21 @@
         page.startsWith('/machines/') ? machines.find((machine) => `/machines/${machine.machine_id}` === page) : undefined,
     )
 
+    let isServerUnreachable = $state(false)
+
     async function checkLogin() {
         try {
             user = await getJson('/me')
-        } catch {
+        } catch (error) {
+            // Only a 401 means logged out. Anything else means FastAPI can't be reached yet, so try again.
+            if (!(error instanceof HttpError && error.status === 401)) {
+                isServerUnreachable = true
+                setTimeout(checkLogin, 3000)
+                return
+            }
             user = null
         }
+        isServerUnreachable = false
         isCheckingLogin = false
     }
 
@@ -88,7 +97,9 @@
 </script>
 
 {#if isCheckingLogin}
-    <p class="checking">Checking login...</p>
+    <p class="checking">
+        {isServerUnreachable ? 'Can’t reach the server, trying again...' : 'Checking login...'}
+    </p>
 {:else if user}
     <div class="layout">
         <SideMenu {user} {machines} currentPath={page} {openAlertCount} onLogOut={logOut} />

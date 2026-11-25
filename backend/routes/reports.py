@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
+from core import data_quality
 from core.auth import current_user
 from core.reports import expected_savings, history, today_totals
 
@@ -65,3 +66,9 @@ async def history_csv(
 async def savings(user: dict = Depends(current_user)):
     """Expected savings per year, from the average of the last 7 full days."""
     return expected_savings()
+
+
+@router.get("/data-quality")
+async def data_quality_summary(user: dict = Depends(current_user)):
+    """How many status messages were saved and how many were skipped, and why, since FastAPI started."""
+    return data_quality.summary()

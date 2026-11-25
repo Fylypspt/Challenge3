@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import random
 import sys
 import threading
 import time
@@ -16,8 +17,24 @@ HELP = """Commands (type one and press Enter):
   offline conveyor | offline furnace   the machine stops sending, again to bring it back
   sleep <machine> | wake <machine>     the same as the button on the dashboard
   busy | quiet | auto              how many products arrive
+  scenarios                        turn random scenarios on or off
   status                           show what every machine is doing
   quit                             stop the simulator"""
+
+# What happens by itself when scenarios are on: start command, end command, shortest and longest seconds, how often
+SCENARIOS = [
+    ("busy", "auto", 300, 1200, 4),
+    ("quiet", "auto", 300, 1200, 4),
+    ("jam", "jam", 30, 180, 2),
+    ("hot", "hot", 120, 400, 2),
+    ("sleep furnace", "wake furnace", 120, 600, 2),
+    ("estop conveyor", "estop conveyor", 20, 120, 1),
+    ("estop furnace", "estop furnace", 20, 120, 1),
+    ("offline conveyor", "offline conveyor", 15, 90, 1),
+    ("offline furnace", "offline furnace", 15, 90, 1),
+]
+SCENARIO_WAIT_S = (120, 600)
+NEEDS_MACHINE = {"jam": "conveyor", "hot": "furnace"}
 
 
 def password_for(machine_id: str) -> str:
@@ -111,6 +128,12 @@ def handle_input(line: str, machines: dict[str, Machine], clients: dict[str, mqt
     elif command in ("sleep", "wake") and machine:
         machine.handle_command(command)
         print(f"{machine.machine_id}: {machine.state}")
+    elif command == "scenarios":
+        if scenarios_on.is_set():
+            scenarios_on.clear()
+        else:
+            scenarios_on.set()
+        print(f"Random scenarios are {'on' if scenarios_on.is_set() else 'off'}")
     elif command in ("busy", "quiet", "auto"):
         for each in machines.values():
             each.traffic = command
@@ -118,6 +141,30 @@ def handle_input(line: str, machines: dict[str, Machine], clients: dict[str, mqt
     else:
         print("Unknown command. Type help to see them all.")
     return True
+
+
+scenarios_on = threading.Event()
+
+
+def run_scenarios(machines: dict[str, Machine], clients: dict[str, mqtt.Client], stop: threading.Event) -> None:
+    """Every few minutes something happens, one thing at a time, so the dashboard sees all its states."""
+    rng = random.Random()
+    machine_types = {machine.machine_type for machine in machines.values()}
+    possible = [
+        scenario for scenario in SCENARIOS
+        if (NEEDS_MACHINE.get(scenario[0]) or scenario[0].split()[-1]) in machine_types | {"busy", "quiet"}
+    ]
+    while not stop.wait(rng.uniform(*SCENARIO_WAIT_S)):
+        if not scenarios_on.is_set():
+            continue
+        start, end, shortest_s, longest_s, _ = rng.choices(possible, weights=[scenario[4] for scenario in possible])[0]
+        duration_s = rng.uniform(shortest_s, longest_s)
+        print(f"Scenario: {start} for {duration_s:.0f} s")
+        handle_input(start, machines, clients)
+        if stop.wait(duration_s):
+            break
+        print(f"Scenario over: {end}")
+        handle_input(end, machines, clients)
 
 
 def read_keyboard(machines: dict[str, Machine], clients: dict[str, mqtt.Client], stop: threading.Event) -> None:
@@ -133,7 +180,10 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=1883)
     parser.add_argument("--conveyor", default="conveyor_1", help="machine_id of the conveyor, empty to leave it out")
     parser.add_argument("--furnace", default="furnace_1", help="machine_id of the furnace, empty to leave it out")
+    parser.add_argument("--scenarios", action="store_true", help="start with random scenarios on")
     args = parser.parse_args()
+    if args.scenarios:
+        scenarios_on.set()
 
     machines: dict[str, Machine] = {}
     if args.conveyor:
@@ -148,6 +198,9 @@ def main() -> None:
 
     stop = threading.Event()
     threading.Thread(target=read_keyboard, args=(machines, clients, stop), daemon=True).start()
+    threading.Thread(target=run_scenarios, args=(machines, clients, stop), daemon=True).start()
+    if scenarios_on.is_set():
+        print("Random scenarios are on")
 
     try:
         while not stop.is_set():
