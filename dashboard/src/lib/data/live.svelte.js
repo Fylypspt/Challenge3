@@ -4,6 +4,9 @@
 import { stateOf } from './machines.js'
 
 const RECONNECT_AFTER_MS = 3000
+// Machines send every second. When nothing comes in for this long, the stream is stuck
+// (for example the dev proxy keeps it open after FastAPI restarts), so it opens a new one.
+const STALE_AFTER_MS = 10000
 
 /**
  * @type {{
@@ -36,6 +39,9 @@ export function isConnectionLost(now) {
 let source = null
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let reconnectTimer
+/** @type {ReturnType<typeof setInterval> | undefined} */
+let staleTimer
+let lastActivityAt = 0
 
 /** Fills in the last known status of each machine, so the page is not empty while the stream starts. @param {Machine[]} machines */
 export function seedStatuses(machines) {
@@ -74,8 +80,13 @@ function receiveAlert(alert) {
 export function startLive(onLoggedOut) {
   stopLive()
   source = new EventSource('/stream')
+  lastActivityAt = Date.now()
+  staleTimer = setInterval(() => {
+    if (Date.now() - lastActivityAt > STALE_AFTER_MS) reconnect(onLoggedOut)
+  }, STALE_AFTER_MS / 2)
 
   source.onopen = () => {
+    lastActivityAt = Date.now()
     live.isConnected = true
     live.disconnectedAt = null
     // The stream sends every open alert again right after connecting
@@ -83,6 +94,7 @@ export function startLive(onLoggedOut) {
   }
 
   source.onmessage = (event) => {
+    lastActivityAt = Date.now()
     try {
       receiveStatus(JSON.parse(event.data))
     } catch {
@@ -91,6 +103,7 @@ export function startLive(onLoggedOut) {
   }
 
   source.addEventListener('alert', (event) => {
+    lastActivityAt = Date.now()
     try {
       receiveAlert(JSON.parse(event.data))
     } catch {
@@ -125,6 +138,7 @@ async function reconnect(onLoggedOut) {
 
 export function stopLive() {
   clearTimeout(reconnectTimer)
+  clearInterval(staleTimer)
   source?.close()
   source = null
   live.isConnected = false
