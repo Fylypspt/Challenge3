@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from core.alerts import load_open_alerts
 from core.cleanup import clean_up_every_night
-from core.config import STATIC_DIR
+from core.config import DASHBOARD_DIR, STATIC_DIR
 from core.database import create_tables
 from core.live import watch_for_offline
 from core.mqtt_listener import listen_to_machines
@@ -43,3 +43,8 @@ app.include_router(reports.router)
 app.include_router(admin.router)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# On the Raspberry Pi FastAPI also serves the built dashboard. While developing, Vite does that.
+# Mounted last, so the routes above always win.
+if DASHBOARD_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=DASHBOARD_DIR, html=True), name="dashboard")
