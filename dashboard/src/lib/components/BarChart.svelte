@@ -10,32 +10,36 @@
      */
     let { bars, height = 300 } = $props()
 
-    const MARGIN = { top: 8, right: 4, bottom: 26, left: 62 }
+    const MARGIN = { top: 8, right: 4, bottom: 26 }
+    // About the width of one character of the 13 px axis text, to make room for the longest label
+    const CHARACTER_WIDTH = 7.5
     const Y_TICKS = 7
     const MAX_LABELS = 16
 
     let width = $state(600)
 
-    let plotWidth = $derived(Math.max(10, width - MARGIN.left - MARGIN.right))
-    let plotHeight = $derived(height - MARGIN.top - MARGIN.bottom)
     let top = $derived(niceCeiling(Math.max(0.001, ...bars.map((bar) => bar.used + bar.wasted)) * 1.05))
+    let yTicks = $derived(Array.from({ length: Y_TICKS + 1 }, (_, index) => (top / Y_TICKS) * index))
+    let yLabels = $derived(yTicks.map((tick) => `${formatNumber(tick, top < 7 ? 1 : 0)} kWh`))
+    let left = $derived(Math.max(48, Math.ceil(Math.max(...yLabels.map((label) => label.length)) * CHARACTER_WIDTH) + 12))
+    let plotWidth = $derived(Math.max(10, width - left - MARGIN.right))
+    let plotHeight = $derived(height - MARGIN.top - MARGIN.bottom)
     let slot = $derived(plotWidth / Math.max(1, bars.length))
     let barWidth = $derived(Math.max(1, Math.min(36, slot * 0.6)))
     let labelEvery = $derived(Math.ceil(bars.length / MAX_LABELS))
-    let yTicks = $derived(Array.from({ length: Y_TICKS + 1 }, (_, index) => (top / Y_TICKS) * index))
 
     /** @param {number} value */
     const y = (value) => MARGIN.top + plotHeight - (value / top) * plotHeight
     /** @param {number} index */
-    const center = (index) => MARGIN.left + slot * index + slot / 2
+    const center = (index) => left + slot * index + slot / 2
 </script>
 
 <div class="chart" bind:clientWidth={width}>
     <svg {width} {height} role="img" aria-label="Energy per period, used for production and wasted">
-        {#each yTicks as tick (tick)}
-            <line class="grid" class:base={tick === 0} x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(tick)} y2={y(tick)} />
-            <text class="axis" x={MARGIN.left - 10} y={y(tick)} text-anchor="end" dominant-baseline="middle">
-                {formatNumber(tick, top < 7 ? 1 : 0)} kWh
+        {#each yTicks as tick, index (tick)}
+            <line class="grid" class:base={tick === 0} x1={left} x2={left + plotWidth} y1={y(tick)} y2={y(tick)} />
+            <text class="axis" x={left - 10} y={y(tick)} text-anchor="end" dominant-baseline="middle">
+                {yLabels[index]}
             </text>
         {/each}
 
@@ -57,7 +61,7 @@
         {/each}
 
         {#if bars.length === 0}
-            <text class="axis" x={MARGIN.left + plotWidth / 2} y={MARGIN.top + plotHeight / 2} text-anchor="middle">
+            <text class="axis" x={left + plotWidth / 2} y={MARGIN.top + plotHeight / 2} text-anchor="middle">
                 No data for this period
             </text>
         {/if}

@@ -58,6 +58,9 @@
  *   cost_eur: number,
  *   co2_kg: number,
  *   wasted_kwh: number,
+ *   saved_kwh: number,
+ *   saved_eur: number,
+ *   saved_co2_kg: number,
  * }} HistoryRow
  *
  * @typedef {{ ts: string, state: string, power_w: number }} Reading

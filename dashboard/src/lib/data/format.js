@@ -96,3 +96,16 @@ export function niceCeiling(value) {
   }
   return 10 * magnitude
 }
+
+/**
+ * "12% more than in October", or null when there is nothing to compare with.
+ * @param {number} value
+ * @param {number | null} previous
+ * @param {string} what for example "in October" or "yesterday"
+ */
+export function compareText(value, previous, what) {
+  if (!previous) return null
+  const percent = Math.round(((value - previous) / previous) * 100)
+  if (percent === 0) return `the same as ${what}`
+  return `${Math.abs(percent)}% ${percent < 0 ? 'less' : 'more'} than ${what}`
+}
