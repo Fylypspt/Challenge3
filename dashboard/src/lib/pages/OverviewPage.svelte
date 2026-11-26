@@ -1,5 +1,5 @@
 <script>
-    // The main screen: today's totals for the whole factory and a card per machine.
+    // The main screen: savings this month, today's totals for the whole factory and a card per machine.
     /** @import { DaySummary, HistoryRow, Machine, Settings } from '../data/types.js' */
     import { onMount } from 'svelte'
     import ConnectionBanner from '../components/ConnectionBanner.svelte'
@@ -8,7 +8,7 @@
     import PageHeader from '../components/PageHeader.svelte'
     import { getJson } from '../data/api.js'
     import { clock } from '../data/clock.svelte.js'
-    import { formatClock, formatDate, formatEnergy, formatMoney, formatNumber, isoDay } from '../data/format.js'
+    import { compareText, formatClock, formatDate, formatEnergy, formatMoney, formatNumber, isoDay } from '../data/format.js'
     import { isConnectionLost, live } from '../data/live.svelte.js'
     import { machineName } from '../data/machines.js'
 
@@ -16,6 +16,8 @@
     let { machines, isLoadingMachines } = $props()
 
     const REFRESH_TOTALS_MS = 30 * 1000
+    // The month totals take a second or two to calculate and change slowly
+    const REFRESH_MONTH_MS = 5 * 60 * 1000
 
     let now = $derived(clock.now)
     let isLost = $derived(isConnectionLost(clock.now))
@@ -26,6 +28,10 @@
     /** @type {Settings | null} */
     let settings = $state(null)
     let totalsError = $state('')
+    /** @type {HistoryRow[] | null} */
+    let monthRows = $state(null)
+    /** @type {HistoryRow[] | null} */
+    let lastMonthRows = $state(null)
 
     async function loadToday() {
         try {
@@ -47,6 +53,28 @@
         }
     }
 
+    // This month so far, and the same days of last month to compare with
+    let monthStart = $derived(new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1))
+    let lastMonthStart = $derived(new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1))
+    let lastMonthName = $derived(lastMonthStart.toLocaleDateString('en-GB', { month: 'long' }))
+
+    async function loadMonth() {
+        const today = new Date()
+        const thisMonth = new Date(today.getFullYear(), today.getMonth(), 1)
+        const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1)
+        const daysInLastMonth = new Date(today.getFullYear(), today.getMonth(), 0).getDate()
+        const lastMonthEnd = new Date(lastMonth.getFullYear(), lastMonth.getMonth(), Math.min(today.getDate(), daysInLastMonth))
+        try {
+            ;[monthRows, lastMonthRows] = await Promise.all([
+                getJson(`/history?start=${isoDay(thisMonth)}&end=${isoDay(today)}&group=month`),
+                getJson(`/history?start=${isoDay(lastMonth)}&end=${isoDay(lastMonthEnd)}&group=month`),
+            ])
+        } catch {
+            monthRows = null
+            lastMonthRows = null
+        }
+    }
+
     async function loadSettings() {
         try {
             settings = await getJson('/settings')
@@ -59,8 +87,13 @@
         loadToday()
         loadYesterday()
         loadSettings()
+        loadMonth()
         const refresh = setInterval(loadToday, REFRESH_TOTALS_MS)
-        return () => clearInterval(refresh)
+        const refreshMonth = setInterval(loadMonth, REFRESH_MONTH_MS)
+        return () => {
+            clearInterval(refresh)
+            clearInterval(refreshMonth)
+        }
     })
 
     /** @param {(row: DaySummary) => number} pick */
@@ -108,6 +141,32 @@
         return `€ ${formatMoney(Math.abs(difference))} ${difference < 0 ? 'less' : 'more'} than yesterday`
     })
 
+    /** @param {HistoryRow[] | null} rows */
+    function savedIn(rows) {
+        if (!rows) return null
+        return {
+            kwh: rows.reduce((total, row) => total + row.saved_kwh, 0),
+            eur: rows.reduce((total, row) => total + row.saved_eur, 0),
+            co2: rows.reduce((total, row) => total + row.saved_co2_kg, 0),
+        }
+    }
+
+    let savedThisMonth = $derived(savedIn(monthRows))
+    let savedLastMonth = $derived(savedIn(lastMonthRows))
+    let monthComparison = $derived(
+        savedThisMonth && savedLastMonth ? compareText(savedThisMonth.kwh, savedLastMonth.kwh, `in ${lastMonthName}`) : null,
+    )
+
+    /** @param {string} today */
+    function savingNote(today) {
+        return monthComparison ? `${today} today, ${monthComparison}` : `${today} today`
+    }
+
+    /** @param {number} kg */
+    function formatKg(kg) {
+        return formatNumber(kg, kg < 1 ? 2 : kg < 100 ? 1 : 0)
+    }
+
     let wastedShare = $derived(totals.energy > 0 ? Math.round((totals.wasted / totals.energy) * 100) : null)
 
     let openAlerts = $derived(Object.values(live.alerts).sort((a, b) => b.id - a.id))
@@ -141,32 +200,52 @@
         <p class="error" role="alert">{totalsError}</p>
     {/if}
 
-    <section class="tiles" class:stale={isLost} aria-label="Today for the whole factory">
+    <section class="savings" aria-label="Saved this month">
         <div class="tile">
-            <p class="tile-label">Energy today</p>
-            <p class="tile-value">{formatEnergy(totals.energy)} <span class="unit">kWh</span></p>
-            <p class="tile-note">{comparison}</p>
-        </div>
-        <div class="tile">
-            <p class="tile-label">Cost today</p>
-            <p class="tile-value"><span class="unit">€</span> {formatMoney(totals.cost)}</p>
-            <p class="tile-note">{costComparison}</p>
-        </div>
-        <div class="tile">
-            <p class="tile-label">CO₂ today</p>
-            <p class="tile-value">{formatNumber(totals.co2, totals.co2 < 1 ? 2 : 1)} <span class="unit">kg</span></p>
-            <p class="tile-note">{comparison}</p>
-        </div>
-        <div class="tile">
-            <p class="tile-label">Wasted today</p>
-            <p class="tile-value text-wasted">{formatEnergy(totals.wasted)} <span class="unit">kWh</span></p>
-            <p class="tile-note">{wastedShare === null ? 'No energy used yet' : `${wastedShare}% of all energy`}</p>
-        </div>
-        <div class="tile">
-            <p class="tile-label">Saved today</p>
-            <p class="tile-value text-saved">{formatEnergy(totals.saved)} <span class="unit">kWh</span></p>
+            <p class="tile-label">Costs saved this month</p>
+            <p class="tile-value text-saved">
+                <span class="unit">€</span> {savedThisMonth ? formatMoney(savedThisMonth.eur) : '–'}
+            </p>
             <p class="tile-note">
-                {settings ? `€ ${formatMoney(totals.saved * settings.price_eur_per_kwh)} saved` : 'By eco sleep and standby'}
+                {settings ? savingNote(`€ ${formatMoney(totals.saved * settings.price_eur_per_kwh)}`) : 'By eco sleep and standby'}
+            </p>
+        </div>
+        <div class="tile">
+            <p class="tile-label">CO₂ saved this month</p>
+            <p class="tile-value text-saved">
+                {savedThisMonth ? formatKg(savedThisMonth.co2) : '–'} <span class="unit">kg</span>
+            </p>
+            <p class="tile-note">
+                {settings ? savingNote(`${formatKg(totals.saved * settings.co2_kg_per_kwh)} kg`) : 'By eco sleep and standby'}
+            </p>
+        </div>
+        <div class="tile">
+            <p class="tile-label">Energy saved this month</p>
+            <p class="tile-value text-saved">
+                {savedThisMonth ? formatEnergy(savedThisMonth.kwh) : '–'} <span class="unit">kWh</span>
+            </p>
+            <p class="tile-note">{savingNote(`${formatEnergy(totals.saved)} kWh`)}</p>
+        </div>
+    </section>
+
+    <section class="today" class:stale={isLost} aria-label="Today for the whole factory">
+        <div class="stat">
+            <p class="stat-label">Energy today</p>
+            <p class="stat-line"><strong>{formatEnergy(totals.energy)} kWh</strong> <span class="stat-note">{comparison}</span></p>
+        </div>
+        <div class="stat">
+            <p class="stat-label">Cost today</p>
+            <p class="stat-line"><strong>€ {formatMoney(totals.cost)}</strong> <span class="stat-note">{costComparison}</span></p>
+        </div>
+        <div class="stat">
+            <p class="stat-label">CO₂ today</p>
+            <p class="stat-line"><strong>{formatKg(totals.co2)} kg</strong> <span class="stat-note">{comparison}</span></p>
+        </div>
+        <div class="stat">
+            <p class="stat-label">Wasted today</p>
+            <p class="stat-line">
+                <strong class="text-wasted">{formatEnergy(totals.wasted)} kWh</strong>
+                <span class="stat-note">{wastedShare === null ? 'No energy used yet' : `${wastedShare}% of all energy`}</span>
             </p>
         </div>
     </section>
@@ -230,10 +309,52 @@
         font-size: 14px;
     }
 
-    .tiles {
+    .savings {
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 16px;
+    }
+
+    .today {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        padding: 12px 20px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-card);
+        background: var(--color-background);
+    }
+
+    .stat {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .stat-label {
+        color: var(--color-text-muted);
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .stat-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 8px;
+    }
+
+    .stat-line strong {
+        font-size: 18px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .stat-note {
+        color: var(--color-text-faint);
+        font-size: 13px;
     }
 
     .machines {
@@ -259,15 +380,20 @@
         color: var(--color-text-muted);
     }
 
+    /* Like the 1024 design: the today strip keeps only the numbers */
     @media (max-width: 1100px) {
-        .tiles {
-            grid-template-columns: repeat(3, 1fr);
+        .stat-note {
+            display: none;
         }
     }
 
     @media (max-width: 800px) {
-        .tiles {
-            grid-template-columns: repeat(2, 1fr);
+        .savings {
+            grid-template-columns: 1fr;
+        }
+
+        .today {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
         .machines {
