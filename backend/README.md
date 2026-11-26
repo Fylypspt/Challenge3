@@ -246,4 +246,25 @@ backend/
 
 ## On the Raspberry Pi
 
-Not tested yet. The files are in `deploy/`: `mosquitto-pi.conf` for Mosquitto and `greenfactory.service` to start FastAPI at boot. Each file says how to install it. Make new passwords on the Pi, don't copy the ones from your laptop.
+Tested on a Raspberry Pi 4 (8 GB) with Raspberry Pi OS Lite 64-bit (Debian 13). Mosquitto and FastAPI start by themselves at boot, and FastAPI also serves the built dashboard on port 8000.
+
+**1. Prepare the SD card.** In Raspberry Pi Imager pick Raspberry Pi OS Lite (64-bit). In the settings set the hostname (`greenfactory`), a username and password, the Wi-Fi, country `NL`, time zone `Europe/Amsterdam`, and turn on SSH.
+
+**2. Copy the code.** Build the dashboard on your laptop and copy both folders, without `.venv`, `node_modules`, `.env` and the database:
+
+```bash
+cd dashboard && npm run build && cd ..
+tar --exclude=.venv --exclude=node_modules --exclude=.env --exclude='*.db*' --exclude=mosquitto/passwd -czf - backend dashboard | ssh hugo@greenfactory.local 'mkdir -p ~/Challenge3 && tar -xzf - -C ~/Challenge3'
+```
+
+**3. Run the setup script on the Raspberry Pi.** It installs Mosquitto and the Python packages, makes new passwords in `.env` (not the ones from your laptop), sets up Mosquitto and starts FastAPI as a service:
+
+```bash
+sudo bash ~/Challenge3/backend/deploy/setup-pi.sh
+```
+
+The database starts empty. Make a login with `python create_user.py` (in the backend folder, with `.venv` active), or copy a database from your laptop while FastAPI is stopped (`sudo systemctl stop greenfactory`).
+
+**4. Reach it from anywhere (optional).** `deploy/setup-tailscale.sh` installs Tailscale and prints a login link. After that the dashboard is at `http://greenfactory:8000` for every device in your Tailscale network. The ESP32s can't use Tailscale; they connect to the Raspberry Pi over the local Wi-Fi on port 1883.
+
+The Raspberry Pi 4 has no clock battery and sets its time from the internet at boot. Without internet the time is wrong, and status messages get skipped as too old or in the future.
