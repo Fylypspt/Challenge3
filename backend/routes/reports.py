@@ -36,7 +36,7 @@ async def history_json(
     machine_id: str | None = None,
     user: dict = Depends(current_user),
 ):
-    """Energy, cost, CO2 and waste per hour, day or month. start and end are days, end included."""
+    """Energy, cost, CO2, waste and savings per hour, day or month. start and end are days, end included."""
     return checked_history(group, start, end, machine_id)
 
 
@@ -50,7 +50,8 @@ async def history_csv(
 ):
     rows = checked_history(group, start, end, machine_id)
     output = io.StringIO()
-    columns = ["period", "machine_id", "energy_kwh", "cost_eur", "co2_kg", "wasted_kwh"]
+    columns = ["period", "machine_id", "energy_kwh", "cost_eur", "co2_kg", "wasted_kwh",
+               "saved_kwh", "saved_eur", "saved_co2_kg"]
     writer = csv.DictWriter(output, fieldnames=columns)
     writer.writeheader()
     writer.writerows(rows)

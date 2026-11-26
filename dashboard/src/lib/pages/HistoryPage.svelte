@@ -6,7 +6,7 @@
     import PageHeader from '../components/PageHeader.svelte'
     import Segmented from '../components/Segmented.svelte'
     import { getJson } from '../data/api.js'
-    import { formatEnergy, formatMoney, formatNumber, isoDay, startOfDay } from '../data/format.js'
+    import { compareText, formatEnergy, formatMoney, formatNumber, isoDay, startOfDay } from '../data/format.js'
     import { machineName } from '../data/machines.js'
 
     /** @type {{ machines: Machine[] }} */
@@ -22,6 +22,7 @@
     let customEnd = $state(isoDay(new Date()))
 
     let rows = $state(/** @type {HistoryRow[]} */ ([]))
+    let previousRows = $state(/** @type {HistoryRow[] | null} */ (null))
     let savings = $state(/** @type {Savings[]} */ ([]))
     let settings = $state(/** @type {Settings | null} */ (null))
     let isLoading = $state(true)
@@ -49,6 +50,28 @@
         }
     })
 
+    // The period before, to compare the savings with: the same days of last month or last year,
+    // otherwise the same number of days just before
+    let previousRange = $derived.by(() => {
+        const { start, end } = range
+        if (period === 'month') {
+            const first = new Date(start.getFullYear(), start.getMonth() - 1, 1)
+            const daysInMonth = new Date(start.getFullYear(), start.getMonth(), 0).getDate()
+            return { start: first, end: new Date(first.getFullYear(), first.getMonth(), Math.min(end.getDate(), daysInMonth)) }
+        }
+        if (period === 'year') {
+            return {
+                start: new Date(start.getFullYear() - 1, start.getMonth(), start.getDate()),
+                end: new Date(end.getFullYear() - 1, end.getMonth(), end.getDate()),
+            }
+        }
+        const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1
+        const previousEnd = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1)
+        return { start: new Date(previousEnd.getFullYear(), previousEnd.getMonth(), previousEnd.getDate() - days + 1), end: previousEnd }
+    })
+
+    let machineQuery = $derived(machineFilter === 'all' ? '' : `&machine_id=${encodeURIComponent(machineFilter)}`)
+
     let query = $derived(
         `start=${isoDay(range.start)}&end=${isoDay(range.end)}&group=${group}` +
             (machineFilter === 'all' ? '' : `&machine_id=${encodeURIComponent(machineFilter)}`),
@@ -58,13 +81,19 @@
         const thisRequest = ++requestNumber
         isLoading = true
         try {
-            const result = await getJson(`/history?${query}`)
+            const previousQuery = `start=${isoDay(previousRange.start)}&end=${isoDay(previousRange.end)}&group=month${machineQuery}`
+            const [result, previous] = await Promise.all([
+                getJson(`/history?${query}`),
+                getJson(`/history?${previousQuery}`).catch(() => null),
+            ])
             if (thisRequest !== requestNumber) return
             rows = result
+            previousRows = previous
             loadError = ''
         } catch (error) {
             if (thisRequest !== requestNumber) return
             rows = []
+            previousRows = null
             loadError = error instanceof Error ? error.message : 'The history could not be loaded'
         }
         isLoading = false
@@ -139,17 +168,32 @@
         cost: rows.reduce((sum, row) => sum + row.cost_eur, 0),
         co2: rows.reduce((sum, row) => sum + row.co2_kg, 0),
         wasted: rows.reduce((sum, row) => sum + row.wasted_kwh, 0),
+        savedKwh: rows.reduce((sum, row) => sum + row.saved_kwh, 0),
+        savedEur: rows.reduce((sum, row) => sum + row.saved_eur, 0),
+        savedCo2: rows.reduce((sum, row) => sum + row.saved_co2_kg, 0),
     })
 
-    let rangeLabel = $derived.by(() => {
-        const { start, end } = range
+    /** @param {{ start: Date, end: Date }} dates */
+    function labelFor({ start, end }) {
         const endText = end.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })
         if (start.getTime() === end.getTime()) return endText
         if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
             return `${start.getDate()} to ${endText}`
         }
         return `${start.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })} to ${end.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })}`
-    })
+    }
+
+    let rangeLabel = $derived(labelFor(range))
+
+    let savedComparison = $derived(
+        previousRows
+            ? compareText(
+                  totals.savedKwh,
+                  previousRows.reduce((sum, row) => sum + row.saved_kwh, 0),
+                  labelFor(previousRange),
+              )
+            : null,
+    )
 
     let chosenSavings = $derived(savings.filter((item) => machineFilter === 'all' || item.machine_id === machineFilter))
     let savingsPerYear = $derived(
@@ -226,14 +270,21 @@
 
     <section class="tiles" class:stale={isLoading} aria-label="Totals for {rangeLabel}">
         <div class="tile">
-            <p class="tile-label">Energy</p>
-            <p class="tile-value">{formatEnergy(totals.energy)} <span class="unit">kWh</span></p>
-            <p class="tile-note">{rangeLabel}</p>
+            <p class="tile-label">Costs saved</p>
+            <p class="tile-value text-saved"><span class="unit">€</span> {formatMoney(totals.savedEur)}</p>
+            <p class="tile-note">{savedComparison ?? rangeLabel}</p>
         </div>
         <div class="tile">
-            <p class="tile-label">Cost</p>
-            <p class="tile-value"><span class="unit">€</span> {formatMoney(totals.cost)}</p>
-            <p class="tile-note">{settings ? `€ ${formatMoney(settings.price_eur_per_kwh)} per kWh` : ''}</p>
+            <p class="tile-label">CO₂ saved</p>
+            <p class="tile-value text-saved">
+                {formatNumber(totals.savedCo2, totals.savedCo2 < 1 ? 2 : totals.savedCo2 < 100 ? 1 : 0)} <span class="unit">kg</span>
+            </p>
+            <p class="tile-note">{settings ? `${formatNumber(settings.co2_kg_per_kwh, 2)} kg per kWh saved` : ''}</p>
+        </div>
+        <div class="tile">
+            <p class="tile-label">Energy saved</p>
+            <p class="tile-value text-saved">{formatEnergy(totals.savedKwh)} <span class="unit">kWh</span></p>
+            <p class="tile-note">Eco sleep and standby</p>
         </div>
         <div class="tile">
             <p class="tile-label">Wasted</p>
@@ -242,17 +293,13 @@
                 {totals.energy > 0 ? `${Math.round((totals.wasted / totals.energy) * 100)}% of all energy` : 'No energy used'}
             </p>
         </div>
-        <div class="tile">
-            <p class="tile-label">CO₂</p>
-            <p class="tile-value">{formatNumber(totals.co2, totals.co2 < 1 ? 2 : 1)} <span class="unit">kg</span></p>
-            <p class="tile-note">{settings ? `${formatNumber(settings.co2_kg_per_kwh, 2)} kg per kWh` : ''}</p>
-        </div>
     </section>
 
     <div class="body">
         <section class="panel" class:stale={isLoading}>
             <div class="panel-header">
-                <h2 class="panel-title">{chartTitle}</h2>
+                <h2 class="panel-title chart-title">{chartTitle}</h2>
+                <span class="used-total">{formatEnergy(totals.energy)} kWh used, € {formatMoney(totals.cost)}</span>
                 <span class="legend"><span class="key used"></span>Used for production</span>
                 <span class="legend"><span class="key wasted"></span>Wasted</span>
             </div>
@@ -304,6 +351,18 @@
 <style>
     p {
         margin: 0;
+    }
+
+    /* The used total sits right after the title, the legend stays on the right */
+    .chart-title {
+        flex: none;
+    }
+
+    .used-total {
+        margin-right: auto;
+        color: var(--color-text-faint);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
     }
 
     .date {

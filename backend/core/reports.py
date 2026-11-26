@@ -154,26 +154,56 @@ def history(group: str, first_day: date, last_day: date, machine_id: str | None)
         """
         SELECT strftime(?, ts, 'localtime') AS period,
                machine_id,
-               SUM(energy_wh) / 1000 AS energy_kwh,
-               SUM(CASE WHEN state IN ('idle', 'hot_idle') THEN energy_wh ELSE 0 END) / 1000 AS wasted_kwh
+               state,
+               SUM(energy_wh)         AS energy_wh,
+               SUM(seconds)           AS seconds,
+               SUM(power_w * seconds) AS power_seconds
         FROM all_readings
         WHERE ts >= ? AND ts < ? AND (? IS NULL OR machine_id = ?)
-        GROUP BY period, machine_id
+        GROUP BY period, machine_id, state
         ORDER BY period, machine_id
         """,
         (GROUP_FORMATS[group], start, end, machine_id, machine_id),
     ).fetchall()
-    return [
-        {
-            "period": row["period"],
-            "machine_id": row["machine_id"],
-            "energy_kwh": round(row["energy_kwh"], 6),
-            "cost_eur": round(row["energy_kwh"] * settings["price_eur_per_kwh"], 6),
-            "co2_kg": round(row["energy_kwh"] * settings["co2_kg_per_kwh"], 6),
-            "wasted_kwh": round(row["wasted_kwh"], 6),
-        }
-        for row in rows
-    ]
+
+    # Saved energy = (idle power - sleep power) x time asleep. The idle and sleep power are the
+    # averages of the whole range per machine, so hours, days and months add up to the same total.
+    rows_per_machine: dict[str, list] = {}
+    for row in rows:
+        rows_per_machine.setdefault(row["machine_id"], []).append(row)
+    saved_w_per_machine = {}
+    for machine, machine_rows in rows_per_machine.items():
+        idle_power_w, _ = _weighted_power(machine_rows, IDLE_STATES)
+        sleep_power_w, _ = _weighted_power(machine_rows, SLEEP_STATES)
+        both_known = idle_power_w is not None and sleep_power_w is not None
+        saved_w_per_machine[machine] = max(0.0, idle_power_w - sleep_power_w) if both_known else 0.0
+
+    totals: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        total = totals.setdefault((row["period"], row["machine_id"]), {"energy_wh": 0.0, "wasted_wh": 0.0, "saved_wh": 0.0})
+        total["energy_wh"] += row["energy_wh"]
+        if row["state"] in IDLE_STATES:
+            total["wasted_wh"] += row["energy_wh"]
+        if row["state"] in SLEEP_STATES:
+            total["saved_wh"] += saved_w_per_machine[row["machine_id"]] * row["seconds"] / 3600
+
+    result = []
+    for (period, machine), total in totals.items():
+        energy_kwh, saved_kwh = total["energy_wh"] / 1000, total["saved_wh"] / 1000
+        result.append(
+            {
+                "period": period,
+                "machine_id": machine,
+                "energy_kwh": round(energy_kwh, 6),
+                "cost_eur": round(energy_kwh * settings["price_eur_per_kwh"], 6),
+                "co2_kg": round(energy_kwh * settings["co2_kg_per_kwh"], 6),
+                "wasted_kwh": round(total["wasted_wh"] / 1000, 6),
+                "saved_kwh": round(saved_kwh, 6),
+                "saved_eur": round(saved_kwh * settings["price_eur_per_kwh"], 6),
+                "saved_co2_kg": round(saved_kwh * settings["co2_kg_per_kwh"], 6),
+            }
+        )
+    return result
 
 
 def expected_savings() -> list[dict]:
