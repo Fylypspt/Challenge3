@@ -1,5 +1,5 @@
-# systemd service for the Raspberry Pi. Not tested on a Pi yet.
-# Change "pi" to your own username on the Pi, then:
+# systemd service for the Raspberry Pi.
+# Change "pi" to your own username on the Raspberry Pi (setup-pi.sh does this for you), then:
 #   sudo cp deploy/greenfactory.service /etc/systemd/system/
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now greenfactory
