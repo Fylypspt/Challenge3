@@ -4,6 +4,8 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 DATABASE_FILE = PROJECT_DIR / "greenfactory.db"
 SCHEMA_FILE = PROJECT_DIR / "schema.sql"
 STATIC_DIR = PROJECT_DIR / "static"
+# The built dashboard (npm run build in the dashboard folder)
+DASHBOARD_DIR = PROJECT_DIR.parent / "dashboard" / "dist"
 
 MQTT_HOST = "localhost"
 MQTT_USERNAME = "fastapi"
