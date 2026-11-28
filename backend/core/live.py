@@ -1,9 +1,10 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from core.alerts import open_alert, solve_alert
 from core.broadcast import send_to_dashboards
-from core.config import OFFLINE_AFTER_S
+from core.config import OFFLINE_AFTER_S, OFFLINE_AFTER_START_S
+from core.database import all_machines
 
 latest_status: dict[str, dict] = {}
 last_received: dict[str, datetime] = {}
@@ -30,7 +31,16 @@ def mark_offline(machine_id: str) -> None:
     print(f"{machine_id}: offline")
 
 
+def watch_known_machines(machine_ids: list[str], now: datetime) -> None:
+    """Machines from the database that haven't sent anything since FastAPI started are watched too,
+    so a machine that is already off at startup still gets an offline alert."""
+    started = now - timedelta(seconds=OFFLINE_AFTER_S) + timedelta(seconds=OFFLINE_AFTER_START_S)
+    for machine_id in machine_ids:
+        last_received.setdefault(machine_id, started)
+
+
 async def watch_for_offline() -> None:
+    watch_known_machines([machine["machine_id"] for machine in all_machines()], datetime.now(timezone.utc))
     while True:
         now = datetime.now(timezone.utc)
         for machine_id, seen in list(last_received.items()):
