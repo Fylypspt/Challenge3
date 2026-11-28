@@ -82,7 +82,7 @@ async def send_command(
     request: Request,
     user: dict = Depends(current_user),
 ):
-    check_command(machine_id, command, user)
+    check_command(machine_id, command, user, request.client.host if request.client else None)
     mqtt = request.app.state.mqtt
     if mqtt is None:
         raise HTTPException(status_code=503, detail="No connection to Mosquitto")

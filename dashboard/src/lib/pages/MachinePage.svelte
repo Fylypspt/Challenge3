@@ -16,13 +16,15 @@
     import { isConnectionLost, live } from '../data/live.svelte.js'
     import { machineName, sleepName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
 
-    /** @type {{ machineId: string, machineType: string }} */
-    let { machineId, machineType } = $props()
+    /** @type {{ machineId: string, machineType: string, canWakeHere: boolean }} */
+    let { machineId, machineType, canWakeHere } = $props()
 
     const CHART_WINDOW_MS = 10 * 60 * 1000
     const DETAILS_EVERY_MS = 5 * 1000
     const LAST_HOUR_EVERY_MS = 30 * 1000
     const COMMAND_TIMEOUT_MS = 6 * 1000
+    // How long "Eco sleep is on" or "awake" stays after the machine confirmed it
+    const DONE_MESSAGE_MS = 10 * 1000
 
     let isFurnace = $derived(machineType === 'furnace')
     let name = $derived(machineName(machineId))
@@ -37,7 +39,7 @@
     let loadError = $state('')
 
     let isConfirmOpen = $state(false)
-    let command = $state(/** @type {{ action: string, sentAt: number } | null} */ (null))
+    let command = $state(/** @type {{ action: string, sentAt: number, doneAt: number | null } | null} */ (null))
     let commandError = $state('')
 
     let status = $derived(live.statuses[machineId])
@@ -47,8 +49,12 @@
     let isOffline = $derived(state === 'offline')
     let isAsleep = $derived(kind === 'sleep')
     let isLost = $derived(isConnectionLost(clock.now))
-    let canSleep = $derived(!isEstop && !isOffline && !isAsleep && !isLost)
-    let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost)
+    // A belt that sleeps has to start again later, so no sleep when the starts for this hour are used up
+    let isStartLimitReached = $derived(
+        !isFurnace && startsThisHour !== null && settings.max_starts_per_hour != null && startsThisHour >= settings.max_starts_per_hour,
+    )
+    let canSleep = $derived(!isEstop && !isOffline && !isAsleep && !isLost && !isStartLimitReached)
+    let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost && canWakeHere)
 
     let since = $derived(live.stateSince[machineId] ?? firstSeenSince)
     let subtitle = $derived(
@@ -57,11 +63,21 @@
             : stateMessage(state, since === null ? null : (clock.now - since) / 1000, isAtLeast && !live.stateSince[machineId]),
     )
 
+    // Remembers when the machine confirmed the command, so a later change (like the emergency stop)
+    // doesn't turn it into a "did not answer" warning
+    $effect(() => {
+        if (!command || command.doneAt !== null) return
+        const isDone = command.action === 'sleep' ? kind === 'sleep' : kind !== 'sleep' && kind !== 'offline'
+        if (isDone) command.doneAt = Date.now()
+    })
+
     let commandFeedback = $derived.by(() => {
         if (commandError) return { tone: 'danger', text: commandError }
         if (!command) return null
-        const isDone = command.action === 'sleep' ? kind === 'sleep' : kind !== 'sleep' && kind !== 'offline'
-        if (isDone) return { tone: 'good', text: command.action === 'sleep' ? `${sleepLabel} is on` : `${name} is awake` }
+        if (command.doneAt !== null) {
+            if (clock.now - command.doneAt > DONE_MESSAGE_MS) return null
+            return { tone: 'good', text: command.action === 'sleep' ? `${sleepLabel} is on` : `${name} is awake` }
+        }
         if (clock.now - command.sentAt > COMMAND_TIMEOUT_MS) {
             return { tone: 'warning', text: 'The machine did not answer within 5 s. Check it at the machine.' }
         }
@@ -128,7 +144,7 @@
         commandError = ''
         try {
             await postJson(`/machines/${machineId}/command`, { action })
-            command = { action, sentAt: Date.now() }
+            command = { action, sentAt: Date.now(), doneAt: null }
         } catch (error) {
             commandError = error instanceof Error ? error.message : 'Sending did not work, try again'
         }
@@ -268,6 +284,16 @@
                 </button>
                 <button type="button" class="button" disabled={!canWake} onclick={() => sendCommand('wake')}>Wake up</button>
 
+                {#if isAsleep && !canWakeHere}
+                    <p class="control-note">Wake up only works from a screen in the factory, so someone can see that it's safe.</p>
+                {/if}
+                {#if isStartLimitReached && !isAsleep}
+                    <p class="control-note">
+                        The belt already started {settings.max_starts_per_hour} times in the last hour. It stays idle to protect
+                        the motor.
+                    </p>
+                {/if}
+
                 {#if commandFeedback}
                     <p class="feedback {commandFeedback.tone}" role="status">{commandFeedback.text}</p>
                 {/if}
@@ -404,6 +430,11 @@
 
     .right .button {
         width: 100%;
+    }
+
+    .control-note {
+        color: var(--color-text-muted);
+        font-size: 14px;
     }
 
     .feedback {

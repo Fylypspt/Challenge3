@@ -1,5 +1,7 @@
+import sqlite3
+
 from core.config import DEFAULT_MACHINE_SETTINGS, DEFAULT_SETTINGS
-from core.database import db
+from core.database import db, utc_now_iso
 
 _settings_cache: dict[str, float] | None = None
 _machine_cache: dict[str, dict[str, float]] = {}
@@ -22,6 +24,7 @@ def get_settings() -> dict[str, float]:
 
 def save_settings(changes: dict[str, float]) -> None:
     global _settings_cache
+    valid_from = utc_now_iso()
     with db:
         db.executemany(
             """
@@ -30,7 +33,39 @@ def save_settings(changes: dict[str, float]) -> None:
             """,
             changes.items(),
         )
+        db.executemany(
+            "INSERT OR REPLACE INTO settings_history (name, value, valid_from) VALUES (?, ?, ?)",
+            [(name, value, valid_from) for name, value in changes.items()],
+        )
     _settings_cache = None
+
+
+def settings_periods(
+    start: str, end: str, connection: sqlite3.Connection = db
+) -> list[tuple[str, str, dict[str, float]]]:
+    """Splits start to end into parts in which the price and the CO2 factor stayed the same.
+    Each part is (start, end, settings of that time)."""
+    values = dict(DEFAULT_SETTINGS)
+    changes = []
+    rows = connection.execute(
+        "SELECT name, value, valid_from FROM settings_history WHERE valid_from < ? ORDER BY valid_from",
+        (end,),
+    )
+    for row in rows:
+        if row["valid_from"] <= start:
+            values[row["name"]] = row["value"]
+        else:
+            changes.append(row)
+
+    periods = []
+    period_start = start
+    for row in changes:
+        if row["valid_from"] != period_start:
+            periods.append((period_start, row["valid_from"], dict(values)))
+            period_start = row["valid_from"]
+        values[row["name"]] = row["value"]
+    periods.append((period_start, end, dict(values)))
+    return periods
 
 
 def allowed_machine_settings(machine_type: str) -> set[str]:

@@ -1,19 +1,46 @@
 import sqlite3
 from datetime import datetime, timezone
 
-from core.config import DATABASE_FILE, SCHEMA_FILE
+from core.config import DATABASE_FILE, DEFAULT_SETTINGS, SCHEMA_FILE
 from core.models import StatusMessage
 
 db = sqlite3.connect(DATABASE_FILE, check_same_thread=False)
 db.row_factory = sqlite3.Row
+
+# Used for the price history of a database that existed before settings_history: the current
+# price counts for all the data that is already there
+BEGINNING_OF_TIME = "0001-01-01T00:00:00+00:00"
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def create_tables() -> None:
-    db.executescript(SCHEMA_FILE.read_text())
+def open_read_connection() -> sqlite3.Connection:
+    """A separate read-only connection, for slow reports that run in their own thread."""
+    connection = sqlite3.connect(f"file:{DATABASE_FILE}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def create_tables(connection: sqlite3.Connection = db) -> None:
+    connection.executescript(SCHEMA_FILE.read_text())
+    start_settings_history(connection)
+
+
+def start_settings_history(connection: sqlite3.Connection) -> None:
+    with connection:
+        for name, default in DEFAULT_SETTINGS.items():
+            has_history = connection.execute(
+                "SELECT 1 FROM settings_history WHERE name = ? LIMIT 1", (name,)
+            ).fetchone()
+            if has_history:
+                continue
+            row = connection.execute("SELECT value FROM settings WHERE name = ?", (name,)).fetchone()
+            connection.execute(
+                "INSERT INTO settings_history (name, value, valid_from) VALUES (?, ?, ?)",
+                (name, row[0] if row else default, BEGINNING_OF_TIME),
+            )
 
 
 # Machines
@@ -28,8 +55,8 @@ def remember_machine(machine_id: str, machine_type: str) -> bool:
     return cursor.rowcount == 1
 
 
-def all_machines() -> list[dict]:
-    rows = db.execute("SELECT machine_id, machine_type FROM machines ORDER BY machine_id").fetchall()
+def all_machines(connection: sqlite3.Connection = db) -> list[dict]:
+    rows = connection.execute("SELECT machine_id, machine_type FROM machines ORDER BY machine_id").fetchall()
     return [dict(row) for row in rows]
 
 
