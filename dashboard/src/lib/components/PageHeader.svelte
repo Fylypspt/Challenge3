@@ -1,5 +1,7 @@
 <script>
     // The top of every page: title, and on live pages the live indicator and the clock.
+    // Below it the newest open alert, so a new alert shows on every page.
+    import AlertBanner from './AlertBanner.svelte'
     import Icon from './Icon.svelte'
     import { clock } from '../data/clock.svelte.js'
     import { formatClock } from '../data/format.js'
@@ -13,9 +15,10 @@
      *   isLivePage?: boolean,
      *   badge?: import('svelte').Snippet,
      *   actions?: import('svelte').Snippet,
+     *   showAlerts?: boolean,
      * }}
      */
-    let { title, subtitle = '', backHref, isLivePage = false, badge, actions } = $props()
+    let { title, subtitle = '', backHref, isLivePage = false, badge, actions, showAlerts = true } = $props()
 
     let isLost = $derived(isConnectionLost(clock.now))
     let secondsSinceUpdate = $derived(
@@ -58,6 +61,10 @@
 
     {@render actions?.()}
 </header>
+
+{#if showAlerts}
+    <AlertBanner />
+{/if}
 
 <style>
     header {
