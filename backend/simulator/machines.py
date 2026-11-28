@@ -68,7 +68,9 @@ class Conveyor(Machine):
         if self.is_estop_pressed:
             return
         if action == "sleep":
-            self.state = "eco_sleep"
+            # Same rule as the automatic eco sleep: no sleep when waking up again would pass the limit
+            if self.can_sleep_again(time.monotonic()):
+                self.state = "eco_sleep"
         elif action == "wake" and self.state == "eco_sleep":
             self.wake_up(time.monotonic())
 

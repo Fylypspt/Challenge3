@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS settings (
     value REAL NOT NULL
 );
 
+-- Every change of the price and the CO2 factor, so past costs keep the price of that time
+CREATE TABLE IF NOT EXISTS settings_history (
+    name TEXT NOT NULL,
+    value REAL NOT NULL,
+    valid_from TEXT NOT NULL,
+    PRIMARY KEY (name, valid_from)
+);
+
 -- Settings per machine, like the idle and sleep timers
 CREATE TABLE IF NOT EXISTS machine_settings (
     machine_id TEXT NOT NULL,

@@ -3,7 +3,6 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DATABASE_FILE = PROJECT_DIR / "greenfactory.db"
 SCHEMA_FILE = PROJECT_DIR / "schema.sql"
-STATIC_DIR = PROJECT_DIR / "static"
 # The built dashboard (npm run build in the dashboard folder)
 DASHBOARD_DIR = PROJECT_DIR.parent / "dashboard" / "dist"
 
@@ -13,6 +12,8 @@ MQTT_USERNAME = "fastapi"
 # Timing
 MAX_GAP_S = 5
 OFFLINE_AFTER_S = 5
+# After FastAPI starts, a machine that sends nothing for this long gets an offline alert
+OFFLINE_AFTER_START_S = 15
 CONFIRM_AFTER_S = 5
 
 # Log in

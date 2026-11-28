@@ -63,7 +63,7 @@
 </script>
 
 <div class="page">
-    <PageHeader title="Alerts" subtitle="{openCount} open, {solvedTodayCount} solved today" />
+    <PageHeader title="Alerts" subtitle="{openCount} open, {solvedTodayCount} solved today" showAlerts={false} />
 
     <div class="filters">
         <Segmented

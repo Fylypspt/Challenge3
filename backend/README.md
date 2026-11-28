@@ -66,7 +66,7 @@ fastapi dev main.py
 python create_user.py
 ```
 
-Then open http://localhost:8000/static/live-test.html and log in. All endpoints can be tried at http://localhost:8000/docs.
+Then start the dashboard (see `dashboard/README.md`) and log in. To try all endpoints at http://localhost:8000/docs, start FastAPI with `SHOW_API_DOCS=1 fastapi dev main.py`. On the Raspberry Pi the docs stay off.
 
 ## Test data without the ESP32s
 
@@ -189,7 +189,11 @@ For the furnace: `standby_after_s`, `standby_temp_c` and `temp_alarm_margin_c`. 
 
 ## Endpoints
 
-Everything except `/health` and `/login` needs a login. All of them are described and can be tried at `/docs`.
+Everything except `/health` and `/login` needs a login. With `SHOW_API_DOCS=1` they are all described and can be tried at `/docs`.
+
+`/health` answers 503 when something is wrong: no connection to Mosquitto, or an error in the MQTT listener with no message saved since (for example a locked database or a full SD card). `problems` says what. The listener keeps running after such an error.
+
+Wake up only works from a screen on the factory network (or the Pi itself), not through Tailscale. Waking starts the belt or heats the furnace, so someone has to be there to see that it's safe. Sleep is refused when the belt already used up its starts for the hour.
 
 | Endpoint | Who | What |
 |---|---|---|
@@ -239,7 +243,6 @@ backend/
 ├── tests/             checks for the clean data rules
 ├── tools/             measure_storage.py
 ├── docs/              storage-measurement.md
-├── static/            temporary test page
 ├── mosquitto/         broker config and ACL (passwd is not in Git)
 └── deploy/            files for the Raspberry Pi
 ```
@@ -267,4 +270,4 @@ The database starts empty. Make a login with `python create_user.py` (in the bac
 
 **4. Reach it from anywhere (optional).** `deploy/setup-tailscale.sh` installs Tailscale and prints a login link. After that the dashboard is at `http://greenfactory:8000` for every device in your Tailscale network. The ESP32s can't use Tailscale; they connect to the Raspberry Pi over the local Wi-Fi on port 1883.
 
-The Raspberry Pi 4 has no clock battery and sets its time from the internet at boot. Without internet the time is wrong, and status messages get skipped as too old or in the future.
+**Time.** The Raspberry Pi 4 has no clock battery and sets its time from the internet at boot. The setup script installs chrony, so the Pi is also the time server for the ESP32s (`deploy/chrony-greenfactory.conf`). The ESP32s ask the Pi for the time (`configTime(0, 0, "10.42.0.1")`), so the Pi and the ESP32s always agree and the messages are accepted, also without internet. After a power cut without internet the Pi starts from the last time it saved, so the times in the database can be off until the internet is back. A clock module (RTC) with a battery fixes that.

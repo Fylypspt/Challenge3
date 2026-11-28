@@ -54,16 +54,32 @@
         isCheckingLogin = false
     }
 
-    async function loadMachines() {
-        isLoadingMachines = true
+    let lastQuietReloadAt = 0
+
+    /** @param {{ quiet?: boolean }} [options] quiet: keep showing the current list while it loads */
+    async function loadMachines({ quiet = false } = {}) {
+        if (!quiet) isLoadingMachines = true
         try {
             machines = await getJson('/machines')
             seedStatuses(machines)
         } catch {
-            machines = []
+            if (!quiet) machines = []
         }
         isLoadingMachines = false
     }
+
+    // A machine that sends data but isn't in the list is new (for example the first machine
+    // after an empty start). Load the list again so it shows without reloading the page.
+    $effect(() => {
+        if (!user || isLoadingMachines) return
+        const known = new Set(machines.map((machine) => machine.machine_id))
+        // Only real data counts (it has a time): an "offline" message can be about a machine that never sent data
+        const hasNewMachine = Object.values(live.statuses).some((status) => status.ts && !known.has(status.machine_id))
+        if (hasNewMachine && Date.now() - lastQuietReloadAt > 5000) {
+            lastQuietReloadAt = Date.now()
+            loadMachines({ quiet: true })
+        }
+    })
 
     function loggedOut() {
         clearLive()
@@ -108,7 +124,11 @@
                 <OverviewPage {machines} {isLoadingMachines} />
             {:else if machineOnPage}
                 {#key machineOnPage.machine_id}
-                    <MachinePage machineId={machineOnPage.machine_id} machineType={machineOnPage.machine_type} />
+                    <MachinePage
+                        machineId={machineOnPage.machine_id}
+                        machineType={machineOnPage.machine_type}
+                        canWakeHere={user.is_local_network ?? false}
+                    />
                 {/key}
             {:else if page.startsWith('/machines/') && isLoadingMachines}
                 <p class="checking">Loading...</p>
