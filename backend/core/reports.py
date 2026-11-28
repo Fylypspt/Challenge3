@@ -1,8 +1,9 @@
+import sqlite3
 from datetime import date, datetime, time, timedelta, timezone
 
 from core.config import IDLE_STATES, SLEEP_STATES
 from core.database import all_machines, db
-from core.settings import get_settings
+from core.settings import settings_periods
 
 GROUP_FORMATS = {
     "hour": "%Y-%m-%d %H:00",
@@ -31,8 +32,10 @@ def _weighted_power(rows: list, states: set[str]) -> tuple[float | None, float]:
     return power_seconds / seconds, seconds
 
 
-def _count_products_and_starts(machine_id: str, start: str, end: str) -> tuple[int, int]:
-    raw = db.execute(
+def _count_products_and_starts(
+    machine_id: str, start: str, end: str, connection: sqlite3.Connection = db
+) -> tuple[int, int]:
+    raw = connection.execute(
         """
         SELECT
             COALESCE(SUM(CASE WHEN is_product_detected = 1 AND COALESCE(previous_product, 0) = 0
@@ -49,7 +52,7 @@ def _count_products_and_starts(machine_id: str, start: str, end: str) -> tuple[i
         """,
         (machine_id, start, end),
     ).fetchone()
-    old = db.execute(
+    old = connection.execute(
         """
         SELECT COALESCE(SUM(product_count), 0) AS products, COALESCE(SUM(start_count), 0) AS starts
         FROM readings_minute
@@ -60,20 +63,31 @@ def _count_products_and_starts(machine_id: str, start: str, end: str) -> tuple[i
     return raw["products"] + old["products"], raw["starts"] + old["starts"]
 
 
-def machine_summary(machine_id: str, start: str, end: str) -> dict:
-    settings = get_settings()
-    rows = db.execute(
-        """
-        SELECT state,
-               SUM(seconds)            AS seconds,
-               SUM(energy_wh)          AS energy_wh,
-               SUM(power_w * seconds)  AS power_seconds
-        FROM all_readings
-        WHERE machine_id = ? AND ts >= ? AND ts < ?
-        GROUP BY state
-        """,
-        (machine_id, start, end),
-    ).fetchall()
+def machine_summary(machine_id: str, start: str, end: str, connection: sqlite3.Connection = db) -> dict:
+    # Cost and CO2 use the price and CO2 factor that were set at that time, not today's
+    by_state: dict[str, dict] = {}
+    cost_eur = co2_kg = 0.0
+    for period_start, period_end, settings in settings_periods(start, end, connection):
+        rows = connection.execute(
+            """
+            SELECT state,
+                   SUM(seconds)            AS seconds,
+                   SUM(energy_wh)          AS energy_wh,
+                   SUM(power_w * seconds)  AS power_seconds
+            FROM all_readings
+            WHERE machine_id = ? AND ts >= ? AND ts < ?
+            GROUP BY state
+            """,
+            (machine_id, period_start, period_end),
+        )
+        for row in rows:
+            cost_eur += row["energy_wh"] / 1000 * settings["price_eur_per_kwh"]
+            co2_kg += row["energy_wh"] / 1000 * settings["co2_kg_per_kwh"]
+            total = by_state.setdefault(row["state"], {"state": row["state"], "seconds": 0, "energy_wh": 0.0, "power_seconds": 0.0})
+            total["seconds"] += row["seconds"]
+            total["energy_wh"] += row["energy_wh"]
+            total["power_seconds"] += row["power_seconds"]
+    rows = list(by_state.values())
 
     energy_wh = sum(row["energy_wh"] for row in rows)
     wasted_wh = sum(row["energy_wh"] for row in rows if row["state"] in IDLE_STATES)
@@ -84,15 +98,15 @@ def machine_summary(machine_id: str, start: str, end: str) -> dict:
     if idle_power_w is not None and sleep_power_w is not None:
         saved_wh = max(0.0, idle_power_w - sleep_power_w) * sleep_time_s / 3600
 
-    product_count, start_count = _count_products_and_starts(machine_id, start, end)
+    product_count, start_count = _count_products_and_starts(machine_id, start, end, connection)
     energy_kwh = energy_wh / 1000
 
     return {
         "machine_id": machine_id,
         "energy_wh": round(energy_wh, 4),
         "energy_kwh": round(energy_kwh, 6),
-        "cost_eur": round(energy_kwh * settings["price_eur_per_kwh"], 6),
-        "co2_kg": round(energy_kwh * settings["co2_kg_per_kwh"], 6),
+        "cost_eur": round(cost_eur, 6),
+        "co2_kg": round(co2_kg, 6),
         "wasted_kwh": round(wasted_wh / 1000, 6),
         "saved_kwh": round(saved_wh / 1000, 6),
         "time_in_state_s": {row["state"]: row["seconds"] for row in rows},
@@ -147,29 +161,40 @@ def recent_readings(machine_id: str, minutes: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def history(group: str, first_day: date, last_day: date, machine_id: str | None) -> list[dict]:
-    settings = get_settings()
+def starts_in_last_hour(machine_id: str) -> int:
+    """How often a machine woke up from eco sleep in the last 60 minutes."""
+    now = datetime.now(timezone.utc)
+    _, starts = _count_products_and_starts(machine_id, (now - timedelta(hours=1)).isoformat(), now.isoformat())
+    return starts
+
+
+def history(
+    group: str, first_day: date, last_day: date, machine_id: str | None, connection: sqlite3.Connection = db
+) -> list[dict]:
     start, end = local_day_bounds(first_day, last_day)
-    rows = db.execute(
-        """
-        SELECT strftime(?, ts, 'localtime') AS period,
-               machine_id,
-               state,
-               SUM(energy_wh)         AS energy_wh,
-               SUM(seconds)           AS seconds,
-               SUM(power_w * seconds) AS power_seconds
-        FROM all_readings
-        WHERE ts >= ? AND ts < ? AND (? IS NULL OR machine_id = ?)
-        GROUP BY period, machine_id, state
-        ORDER BY period, machine_id
-        """,
-        (GROUP_FORMATS[group], start, end, machine_id, machine_id),
-    ).fetchall()
+    # One query per part with the same price, so a new price doesn't change older costs
+    rows = []
+    for period_start, period_end, settings in settings_periods(start, end, connection):
+        part = connection.execute(
+            """
+            SELECT strftime(?, ts, 'localtime') AS period,
+                   machine_id,
+                   state,
+                   SUM(energy_wh)         AS energy_wh,
+                   SUM(seconds)           AS seconds,
+                   SUM(power_w * seconds) AS power_seconds
+            FROM all_readings
+            WHERE ts >= ? AND ts < ? AND (? IS NULL OR machine_id = ?)
+            GROUP BY period, machine_id, state
+            """,
+            (GROUP_FORMATS[group], period_start, period_end, machine_id, machine_id),
+        )
+        rows.extend((row, settings) for row in part)
 
     # Saved energy = (idle power - sleep power) x time asleep. The idle and sleep power are the
     # averages of the whole range per machine, so hours, days and months add up to the same total.
     rows_per_machine: dict[str, list] = {}
-    for row in rows:
+    for row, _ in rows:
         rows_per_machine.setdefault(row["machine_id"], []).append(row)
     saved_w_per_machine = {}
     for machine, machine_rows in rows_per_machine.items():
@@ -178,44 +203,49 @@ def history(group: str, first_day: date, last_day: date, machine_id: str | None)
         both_known = idle_power_w is not None and sleep_power_w is not None
         saved_w_per_machine[machine] = max(0.0, idle_power_w - sleep_power_w) if both_known else 0.0
 
+    names = ["energy_wh", "wasted_wh", "saved_wh", "cost_eur", "co2_kg", "saved_eur", "saved_co2_kg"]
     totals: dict[tuple[str, str], dict] = {}
-    for row in rows:
-        total = totals.setdefault((row["period"], row["machine_id"]), {"energy_wh": 0.0, "wasted_wh": 0.0, "saved_wh": 0.0})
+    for row, settings in rows:
+        total = totals.setdefault((row["period"], row["machine_id"]), dict.fromkeys(names, 0.0))
+        price, co2_factor = settings["price_eur_per_kwh"], settings["co2_kg_per_kwh"]
         total["energy_wh"] += row["energy_wh"]
+        total["cost_eur"] += row["energy_wh"] / 1000 * price
+        total["co2_kg"] += row["energy_wh"] / 1000 * co2_factor
         if row["state"] in IDLE_STATES:
             total["wasted_wh"] += row["energy_wh"]
         if row["state"] in SLEEP_STATES:
-            total["saved_wh"] += saved_w_per_machine[row["machine_id"]] * row["seconds"] / 3600
+            saved_wh = saved_w_per_machine[row["machine_id"]] * row["seconds"] / 3600
+            total["saved_wh"] += saved_wh
+            total["saved_eur"] += saved_wh / 1000 * price
+            total["saved_co2_kg"] += saved_wh / 1000 * co2_factor
 
     result = []
-    for (period, machine), total in totals.items():
-        energy_kwh, saved_kwh = total["energy_wh"] / 1000, total["saved_wh"] / 1000
+    for (period, machine), total in sorted(totals.items()):
         result.append(
             {
                 "period": period,
                 "machine_id": machine,
-                "energy_kwh": round(energy_kwh, 6),
-                "cost_eur": round(energy_kwh * settings["price_eur_per_kwh"], 6),
-                "co2_kg": round(energy_kwh * settings["co2_kg_per_kwh"], 6),
+                "energy_kwh": round(total["energy_wh"] / 1000, 6),
+                "cost_eur": round(total["cost_eur"], 6),
+                "co2_kg": round(total["co2_kg"], 6),
                 "wasted_kwh": round(total["wasted_wh"] / 1000, 6),
-                "saved_kwh": round(saved_kwh, 6),
-                "saved_eur": round(saved_kwh * settings["price_eur_per_kwh"], 6),
-                "saved_co2_kg": round(saved_kwh * settings["co2_kg_per_kwh"], 6),
+                "saved_kwh": round(total["saved_wh"] / 1000, 6),
+                "saved_eur": round(total["saved_eur"], 6),
+                "saved_co2_kg": round(total["saved_co2_kg"], 6),
             }
         )
     return result
 
 
-def expected_savings() -> list[dict]:
-    """Average saved energy of the last 7 full days, times 365."""
-    settings = get_settings()
+def expected_savings(price_eur_per_kwh: float, connection: sqlite3.Connection = db) -> list[dict]:
+    """Average saved energy of the last 7 full days, times 365. Uses today's price, it's a forecast."""
     today = local_today()
     results = []
-    for machine in all_machines():
+    for machine in all_machines(connection):
         daily_saved = []
         for days_back in range(1, 8):
             start, end = local_day_bounds(today - timedelta(days=days_back))
-            summary = machine_summary(machine["machine_id"], start, end)
+            summary = machine_summary(machine["machine_id"], start, end, connection)
             if summary["energy_wh"] > 0:
                 daily_saved.append(summary["saved_kwh"])
         per_day = sum(daily_saved) / len(daily_saved) if daily_saved else None
@@ -227,7 +257,7 @@ def expected_savings() -> list[dict]:
                 "saved_kwh_per_day": round(per_day, 6) if per_day is not None else None,
                 "saved_kwh_per_year": round(per_year, 3) if per_year is not None else None,
                 "savings_eur_per_year": (
-                    round(per_year * settings["price_eur_per_kwh"], 2) if per_year is not None else None
+                    round(per_year * price_eur_per_kwh, 2) if per_year is not None else None
                 ),
             }
         )
