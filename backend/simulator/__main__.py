@@ -45,9 +45,11 @@ def password_for(machine_id: str) -> str:
     return password
 
 
-def connect(machine: Machine, host: str, port: int) -> mqtt.Client:
+def connect(machine: Machine, host: str, port: int, cafile: str | None = None) -> mqtt.Client:
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"simulator-{machine.machine_id}")
     client.username_pw_set(machine.machine_id, password_for(machine.machine_id))
+    if cafile:
+        client.tls_set(ca_certs=cafile)
     online_topic = f"factory/{machine.machine_id}/online"
     # Mosquitto sends this for us when the connection drops without saying goodbye, like a real ESP32
     client.will_set(online_topic, "offline", qos=1, retain=True)
@@ -178,6 +180,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Pretends to be the ESP32s of the conveyor belt and the furnace")
     parser.add_argument("--host", default="localhost")
     parser.add_argument("--port", type=int, default=1883)
+    parser.add_argument("--cafile", help="CA certificate of the broker, turns on TLS (use with --port 8883)")
     parser.add_argument("--conveyor", default="conveyor_1", help="machine_id of the conveyor, empty to leave it out")
     parser.add_argument("--furnace", default="furnace_1", help="machine_id of the furnace, empty to leave it out")
     parser.add_argument("--scenarios", action="store_true", help="start with random scenarios on")
@@ -193,7 +196,7 @@ def main() -> None:
     if not machines:
         sys.exit("Nothing to simulate")
 
-    clients = {machine_id: connect(machine, args.host, args.port) for machine_id, machine in machines.items()}
+    clients = {machine_id: connect(machine, args.host, args.port, args.cafile) for machine_id, machine in machines.items()}
     print(HELP)
 
     stop = threading.Event()
