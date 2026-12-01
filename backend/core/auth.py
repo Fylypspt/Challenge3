@@ -58,6 +58,7 @@ def log_in(form: LoginForm, response: Response) -> dict:
         COOKIE_NAME,
         token,
         httponly=True,
+        secure=True,
         samesite="strict",
         max_age=LOGIN_HOURS * 3600,
     )
@@ -65,8 +66,7 @@ def log_in(form: LoginForm, response: Response) -> dict:
 
 
 def log_out(response: Response) -> None:
-    response.delete_cookie(COOKIE_NAME, httponly=True, samesite="strict")
-
+    response.delete_cookie(COOKIE_NAME, httponly=True, secure=True, samesite="strict")
 
 def current_user(request: Request) -> dict:
     token = request.cookies.get(COOKIE_NAME)
