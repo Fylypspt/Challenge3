@@ -12,7 +12,7 @@ Wants=network-online.target
 User=pi
 WorkingDirectory=/home/pi/Challenge3/backend
 EnvironmentFile=/home/pi/Challenge3/backend/.env
-ExecStart=/home/pi/Challenge3/backend/.venv/bin/fastapi run main.py --host 0.0.0.0 --port 8000
+ExecStart=/home/pi/Challenge3/backend/.venv/bin/fastapi run main.py --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=3
 
