@@ -185,6 +185,13 @@
     let zoneTemps = $derived(status?.zone_temps_c ?? details?.zone_temps_c)
     let setpoint = $derived(status?.setpoint_c ?? details?.setpoint_c)
     let recipe = $derived(status?.recipe ?? details?.recipe)
+    // One number for the whole furnace: the average of the zones, or the only zone
+    let furnaceTemp = $derived(zoneTemps?.length ? zoneTemps.reduce((sum, temp) => sum + temp, 0) / zoneTemps.length : null)
+    let isTempOutside = $derived(
+        furnaceTemp !== null &&
+            setpoint != null &&
+            (zoneTemps ?? []).some((temp) => Math.abs(temp - setpoint) > (settings.temp_alarm_margin_c ?? 10)),
+    )
 </script>
 
 <div class="page">
@@ -209,12 +216,18 @@
 
     <div class="body" class:stale={isLost}>
         <div class="left">
-            <section class="tiles" aria-label="Now">
+            <section class="tiles" class:five={isFurnace} aria-label="Now">
                 <div class="tile">
                     <p class="tile-label">Power now</p>
                     <p class="tile-value">{isOffline ? '–' : formatPower(status?.power_w)} <span class="unit">W</span></p>
                 </div>
                 {#if isFurnace}
+                    <div class="tile">
+                        <p class="tile-label">{(zoneTemps?.length ?? 0) > 1 ? 'Temperature, average' : 'Temperature'}</p>
+                        <p class="tile-value" class:text-danger={isTempOutside}>
+                            {isOffline || furnaceTemp === null ? '–' : formatNumber(furnaceTemp, 1)} <span class="unit">°C</span>
+                        </p>
+                    </div>
                     <div class="tile">
                         <p class="tile-label">Recipe</p>
                         <p class="tile-value recipe">{recipe ? recipe.charAt(0).toUpperCase() + recipe.slice(1) : '–'}</p>
@@ -247,10 +260,12 @@
                 <section class="panel">
                     <div class="panel-header">
                         <h2 class="panel-title">Zone temperatures</h2>
-                        <span class="legend"><span class="key line setpoint"></span>Setpoint</span>
-                        <span class="legend">
-                            <span class="key range"></span>Allowed range ±{formatNumber(settings.temp_alarm_margin_c ?? 10)} °C
-                        </span>
+                        {#if setpoint != null}
+                            <span class="legend"><span class="key line setpoint"></span>Setpoint</span>
+                            <span class="legend">
+                                <span class="key range"></span>Allowed range ±{formatNumber(settings.temp_alarm_margin_c ?? 10)} °C
+                            </span>
+                        {/if}
                     </div>
                     <ZoneTemperatures temps={zoneTemps} {setpoint} margin={settings.temp_alarm_margin_c ?? 10} />
                 </section>
@@ -386,6 +401,10 @@
         gap: 16px;
     }
 
+    .tiles.five {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
     .recipe {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -512,7 +531,8 @@
             grid-template-columns: 1fr;
         }
 
-        .tiles {
+        .tiles,
+        .tiles.five {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
