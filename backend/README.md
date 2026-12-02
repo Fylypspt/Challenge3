@@ -87,7 +87,7 @@ set -a; source .env; set +a
 python -m simulator
 ```
 
-Products arrive in busy stretches with quiet gaps in between, so the conveyor goes `active`, `idle` and `eco_sleep` by itself, and the furnace goes between `baking` and `hot_idle`. Type a command and press Enter to test the alerts and states:
+Products arrive in steady stretches with a short or a long pause in between, so the conveyor goes `active`, `idle` and `eco_sleep` by itself and the AI sleep advice shows up now and then during the long pauses, and the furnace goes between `baking` and `hot_idle`. Type a command and press Enter to test the alerts and states:
 
 | Command | What happens |
 |---|---|
