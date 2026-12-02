@@ -303,7 +303,10 @@
                     <!-- No live region here: the percentage changes every second and a screen reader would read it out each time -->
                     <div class="advice">
                         <p class="advice-title"><Icon name="ai" size={16} />{sleepLabel} advised</p>
-                        <p>No product expected in the next 10 s ({advice.chance_pct} %)</p>
+                        <p>
+                            {advice.horizon_s ? `No product expected in the next ${advice.horizon_s} s` : 'No product expected soon'}
+                            ({advice.chance_pct} %)
+                        </p>
                     </div>
                 {/if}
                 <button
