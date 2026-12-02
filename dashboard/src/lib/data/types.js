@@ -1,7 +1,7 @@
 // Shapes of the data the backend sends. Only used by VS Code to check the code.
 
 /**
- * @typedef {{ username: string, role: string, is_local_network?: boolean }} User
+ * @typedef {{ username: string, role: string }} User
  *
  * @typedef {{
  *   machine_id: string,

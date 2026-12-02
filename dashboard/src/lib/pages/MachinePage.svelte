@@ -16,8 +16,8 @@
     import { isConnectionLost, live } from '../data/live.svelte.js'
     import { aiAdviceOf, machineName, sleepName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
 
-    /** @type {{ machineId: string, machineType: string, canWakeHere: boolean }} */
-    let { machineId, machineType, canWakeHere } = $props()
+    /** @type {{ machineId: string, machineType: string }} */
+    let { machineId, machineType } = $props()
 
     const CHART_WINDOW_MS = 10 * 60 * 1000
     const DETAILS_EVERY_MS = 5 * 1000
@@ -57,7 +57,7 @@
         !isFurnace && startsThisHour !== null && settings.max_starts_per_hour != null && startsThisHour >= settings.max_starts_per_hour,
     )
     let canSleep = $derived(!isEstop && !isOffline && !isAsleep && !isLost && !isStartLimitReached)
-    let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost && canWakeHere)
+    let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost)
 
     let since = $derived(live.stateSince[machineId] ?? firstSeenSince)
     let subtitle = $derived(
@@ -325,9 +325,6 @@
                 </button>
                 <button type="button" class="button" disabled={!canWake} onclick={() => sendCommand('wake')}>Wake up</button>
 
-                {#if isAsleep && !canWakeHere}
-                    <p class="control-note">Wake up only works from a screen in the factory, so someone can see that it's safe.</p>
-                {/if}
                 {#if isStartLimitReached && !isAsleep}
                     <p class="control-note">
                         The belt already started {settings.max_starts_per_hour} times in the last hour. It stays idle to protect

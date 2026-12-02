@@ -193,7 +193,7 @@ Everything except `/health` and `/login` needs a login. With `SHOW_API_DOCS=1` t
 
 `/health` answers 503 when something is wrong: no connection to Mosquitto, or an error in the MQTT listener with no message saved since (for example a locked database or a full SD card). `problems` says what. The listener keeps running after such an error.
 
-Wake up only works from a screen on the factory network (or the Pi itself), not through Tailscale. Waking starts the belt or heats the furnace, so someone has to be there to see that it's safe. Sleep is refused when the belt already used up its starts for the hour.
+Sleep is refused when the belt already used up its starts for the hour.
 
 | Endpoint | Who | What |
 |---|---|---|
