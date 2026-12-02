@@ -1,0 +1,12 @@
+{
+  "features": [
+    "seconds_since_product_s",
+    "products_per_min",
+    "avg_interval_s"
+  ],
+  "horizon_seconds": 10,
+  "no_product_class": 0,
+  "probability_threshold": 0.7,
+  "training_source": "synthetic data for demonstration only",
+  "n_runs": 200
+}
