@@ -4,7 +4,7 @@
     import AlertBanner from './AlertBanner.svelte'
     import Icon from './Icon.svelte'
     import { clock } from '../data/clock.svelte.js'
-    import { formatClock } from '../data/format.js'
+    import { formatClock, formatDuration } from '../data/format.js'
     import { isConnectionLost, live } from '../data/live.svelte.js'
 
     /**
@@ -13,21 +13,23 @@
      *   subtitle?: string,
      *   backHref?: string,
      *   isLivePage?: boolean,
+     *   machineId?: string,
      *   badge?: import('svelte').Snippet,
      *   actions?: import('svelte').Snippet,
      *   showAlerts?: boolean,
      * }}
      */
-    let { title, subtitle = '', backHref, isLivePage = false, badge, actions, showAlerts = true } = $props()
+    let { title, subtitle = '', backHref, isLivePage = false, machineId, badge, actions, showAlerts = true } = $props()
 
     // Machines send every second, so a gap longer than this means no data is coming in right now
     const FRESH_FOR_MS = 3000
 
+    // On a machine page only that machine counts, otherwise the other machine keeps it looking live
+    let lastUpdateAt = $derived(machineId ? (live.lastSeenAt[machineId] ?? null) : live.lastMessageAt)
+    let isMachineOffline = $derived(machineId !== undefined && live.statuses[machineId]?.state === 'offline')
     let isLost = $derived(isConnectionLost(clock.now))
-    let isReceiving = $derived(live.lastMessageAt !== null && clock.now - live.lastMessageAt <= FRESH_FOR_MS)
-    let secondsSinceUpdate = $derived(
-        live.lastMessageAt === null ? null : Math.max(0, Math.round((clock.now - live.lastMessageAt) / 1000)),
-    )
+    let isReceiving = $derived(!isMachineOffline && lastUpdateAt !== null && clock.now - lastUpdateAt <= FRESH_FOR_MS)
+    let sinceUpdate = $derived(lastUpdateAt === null ? null : formatDuration((clock.now - lastUpdateAt) / 1000))
 </script>
 
 <header>
@@ -52,12 +54,15 @@
             {#if isLost}
                 <span class="dot off"></span>
                 Not live
+            {:else if isMachineOffline}
+                <span class="dot off"></span>
+                {sinceUpdate === null ? 'Offline' : `Offline, last update ${sinceUpdate} ago`}
             {:else if live.isConnected && isReceiving}
                 <span class="dot pulse"></span>
                 Live
-            {:else if live.isConnected && secondsSinceUpdate !== null}
+            {:else if live.isConnected && sinceUpdate !== null}
                 <span class="dot off"></span>
-                Not updated for {secondsSinceUpdate} s
+                Not updated for {sinceUpdate}
             {:else if live.isConnected}
                 <span class="dot off"></span>
                 Waiting for data...

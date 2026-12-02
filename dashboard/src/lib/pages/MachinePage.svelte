@@ -199,7 +199,7 @@
 </script>
 
 <div class="page">
-    <PageHeader title={name} {subtitle} backHref="#/overview" isLivePage>
+    <PageHeader title={name} {subtitle} backHref="#/overview" isLivePage {machineId}>
         {#snippet badge()}
             <MachineState {state} />
         {/snippet}
