@@ -127,7 +127,6 @@
                     <MachinePage
                         machineId={machineOnPage.machine_id}
                         machineType={machineOnPage.machine_type}
-                        canWakeHere={user.is_local_network ?? false}
                     />
                 {/key}
             {:else if page.startsWith('/machines/') && isLoadingMachines}

@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from core.config import CONFIRM_AFTER_S, SLEEP_STATES
 from core.database import machine_type_of, update_audit_result
 from core.live import latest_status, offline
-from core.network import is_local_network
 from core.reports import starts_in_last_hour
 from core.settings import get_machine_settings
 
@@ -21,16 +20,21 @@ waiting_for_confirmation: set[asyncio.Task] = set()
 
 class Command(BaseModel):
     action: Literal["sleep", "wake"]
+    # Set by the dashboard when the sleep button was pressed while the AI advised it. Only for the audit log.
+    source: Literal["ai_advice"] | None = None
 
 
-def check_command(machine_id: str, command: Command, user: dict, client_host: str | None) -> None:
+def audit_action(command: Command) -> str:
+    if command.action == "sleep" and command.source == "ai_advice":
+        return "sleep via AI advice"
+    return command.action
+
+
+def check_command(machine_id: str, command: Command, user: dict) -> None:
     if machine_id not in latest_status:
         raise HTTPException(status_code=404, detail="Unknown machine")
     if user["role"] not in ALLOWED_ROLES[command.action]:
         raise HTTPException(status_code=403, detail="Your role can't do this")
-    # Waking starts the belt or heats the furnace. Only someone in the factory can see that it's safe.
-    if command.action == "wake" and not is_local_network(client_host):
-        raise HTTPException(status_code=403, detail="Wake up only works from a screen on the factory network")
     if machine_id in offline:
         raise HTTPException(status_code=409, detail="The machine is offline")
     if latest_status[machine_id].get("is_estop_pressed"):

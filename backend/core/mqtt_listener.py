@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import aiomqtt
 from fastapi import FastAPI
 
-from core import alerts, data_quality
+from core import ai_advice, alerts, data_quality
 from core.config import MQTT_HOST, MQTT_USERNAME
 from core.database import all_machines, db, machine_type_of, remember_machine, save_reading
 from core.energy import is_repeat, step_energy_wh
@@ -68,8 +68,11 @@ async def handle_status(client: aiomqtt.Client, topic: str, payload: bytes) -> N
     step_wh = step_energy_wh(status)
     save_reading(status, step_wh)
     listener_health["last_saved_at"] = utc_now_iso()
-    alerts.check_status(status, get_machine_settings(status.machine_id, status.machine_type))
-    status_received(status.model_dump(mode="json"))
+    machine_settings = get_machine_settings(status.machine_id, status.machine_type)
+    alerts.check_status(status, machine_settings)
+    # Always sent, also when empty, so the dashboard drops old advice
+    live_status = {**status.model_dump(mode="json"), "ai": ai_advice.advice_for(status, machine_settings)}
+    status_received(live_status)
     print(f"{status.machine_id}: {status.state}, {status.power_w} W, +{step_wh:.4f} Wh")
 
 

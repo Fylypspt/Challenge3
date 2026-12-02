@@ -10,6 +10,12 @@ BUSY_GAP_S = (2, 6)
 QUIET_GAP_S = (45, 90)
 BUSY_PRODUCTS = (8, 20)
 
+# In auto traffic the conveyor gets a steady flow, then a pause. A short pause only makes the belt idle,
+# a long one lets the AI advise sleep (its model is most sure at a steady 5 to 10 products a minute).
+STEADY_GAP_S = (6, 12)
+STEADY_PRODUCTS = (6, 16)
+SHORT_PAUSE_S = (12, 18)
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -58,7 +64,7 @@ class Conveyor(Machine):
         self.belt_speed_pct = 60
         self.last_product_at = time.monotonic()
         self.next_product_at = time.monotonic() + 2
-        self.products_left_in_stretch = random.randint(*BUSY_PRODUCTS)
+        self.products_left_in_stretch = random.randint(*STEADY_PRODUCTS)
         self.sensor_blocked_until = 0.0
         self.starts: list[float] = []
         self.is_jammed = False
@@ -86,10 +92,10 @@ class Conveyor(Machine):
             gap = random.uniform(*QUIET_GAP_S)
         elif self.products_left_in_stretch > 0:
             self.products_left_in_stretch -= 1
-            gap = random.uniform(*BUSY_GAP_S)
+            gap = random.uniform(*STEADY_GAP_S)
         else:
-            self.products_left_in_stretch = random.randint(*BUSY_PRODUCTS)
-            gap = random.uniform(*QUIET_GAP_S)
+            self.products_left_in_stretch = random.randint(*STEADY_PRODUCTS)
+            gap = random.uniform(*random.choice([SHORT_PAUSE_S, QUIET_GAP_S]))
         self.next_product_at = now + gap
 
     def can_sleep_again(self, now: float) -> bool:

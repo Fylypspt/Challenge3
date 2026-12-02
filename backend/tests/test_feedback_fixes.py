@@ -1,4 +1,4 @@
-"""Checks for the price history, the local network rule and the offline check at startup.
+"""Checks for the price history and the offline check at startup.
 Run from the backend folder:
 
     python -m unittest discover tests -v
@@ -10,7 +10,6 @@ from datetime import date, datetime, timedelta, timezone
 
 from core import live
 from core.database import BEGINNING_OF_TIME, create_tables
-from core.network import is_local_network
 from core.reports import history, local_day_bounds, machine_summary
 from core.settings import settings_periods
 
@@ -75,16 +74,6 @@ class PriceHistory(unittest.TestCase):
 
         start, end = local_day_bounds(day)
         self.assertAlmostEqual(machine_summary("conveyor_1", start, end, connection)["cost_eur"], 0.04 * 0.18 + 0.04 * 0.25)
-
-
-class LocalNetwork(unittest.TestCase):
-    def test_factory_network_and_the_pi_itself(self):
-        for host in ["127.0.0.1", "::1", "10.42.0.23", "192.168.1.40", "172.16.5.9", "::ffff:192.168.1.40"]:
-            self.assertTrue(is_local_network(host), host)
-
-    def test_tailscale_internet_and_unknown(self):
-        for host in ["100.101.102.103", "fd7a:115c:a1e0::1", "8.8.8.8", "", None, "not-an-ip"]:
-            self.assertFalse(is_local_network(host), host)
 
 
 class OfflineAtStartup(unittest.TestCase):

@@ -9,7 +9,7 @@
     import { getJson } from '../data/api.js'
     import { formatEnergy, formatMoney, formatPower } from '../data/format.js'
     import { live } from '../data/live.svelte.js'
-    import { machineName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
+    import { aiAdviceOf, machineName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
 
     /**
      * @type {{
@@ -35,6 +35,7 @@
     let since = $derived(live.stateSince[machineId] ?? firstSeenSince)
     let seconds = $derived(since === null ? null : (now - since) / 1000)
     let message = $derived(stateMessage(state, seconds, isAtLeast && !live.stateSince[machineId]))
+    let advice = $derived(aiAdviceOf(status))
 
     onMount(async () => {
         try {
@@ -92,7 +93,12 @@
         </div>
     </div>
 
-    <p class="message {kind}">{message}</p>
+    <div class="status-line">
+        <p class="message {kind}">{message}</p>
+        {#if advice?.is_advised}
+            <span class="advised"><Icon name="ai" size={14} />Sleep advised</span>
+        {/if}
+    </div>
 
     <dl class="today">
         <div>
@@ -192,6 +198,25 @@
         color: var(--color-text-muted);
         font-size: 14px;
         font-weight: 500;
+    }
+
+    .status-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+    }
+
+    .advised {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 4px;
+        background: var(--color-state-sleep-background);
+        color: var(--color-state-sleep-text);
+        font-size: 14px;
+        font-weight: 600;
     }
 
     .message.idle {

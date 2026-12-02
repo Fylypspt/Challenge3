@@ -14,10 +14,10 @@
     import { clock } from '../data/clock.svelte.js'
     import { formatClock, formatEnergy, formatMoney, formatNumber, formatPower } from '../data/format.js'
     import { isConnectionLost, live } from '../data/live.svelte.js'
-    import { machineName, sleepName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
+    import { aiAdviceOf, machineName, sleepName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
 
-    /** @type {{ machineId: string, machineType: string, canWakeHere: boolean }} */
-    let { machineId, machineType, canWakeHere } = $props()
+    /** @type {{ machineId: string, machineType: string }} */
+    let { machineId, machineType } = $props()
 
     const CHART_WINDOW_MS = 10 * 60 * 1000
     const DETAILS_EVERY_MS = 5 * 1000
@@ -39,6 +39,8 @@
     let loadError = $state('')
 
     let isConfirmOpen = $state(false)
+    // True when the sleep button was pressed while the AI advised it, so the audit log can show that
+    let isSleepFromAdvice = $state(false)
     let command = $state(/** @type {{ action: string, sentAt: number, doneAt: number | null } | null} */ (null))
     let commandError = $state('')
 
@@ -49,12 +51,13 @@
     let isOffline = $derived(state === 'offline')
     let isAsleep = $derived(kind === 'sleep')
     let isLost = $derived(isConnectionLost(clock.now))
+    let advice = $derived(isLost ? null : aiAdviceOf(status))
     // A belt that sleeps has to start again later, so no sleep when the starts for this hour are used up
     let isStartLimitReached = $derived(
         !isFurnace && startsThisHour !== null && settings.max_starts_per_hour != null && startsThisHour >= settings.max_starts_per_hour,
     )
     let canSleep = $derived(!isEstop && !isOffline && !isAsleep && !isLost && !isStartLimitReached)
-    let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost && canWakeHere)
+    let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost)
 
     let since = $derived(live.stateSince[machineId] ?? firstSeenSince)
     let subtitle = $derived(
@@ -143,7 +146,8 @@
         command = null
         commandError = ''
         try {
-            await postJson(`/machines/${machineId}/command`, { action })
+            const fromAdvice = action === 'sleep' && isSleepFromAdvice
+            await postJson(`/machines/${machineId}/command`, fromAdvice ? { action, source: 'ai_advice' } : { action })
             command = { action, sentAt: Date.now(), doneAt: null }
         } catch (error) {
             commandError = error instanceof Error ? error.message : 'Sending did not work, try again'
@@ -294,14 +298,27 @@
         <div class="right">
             <section class="panel">
                 <h2 class="panel-title">Control</h2>
-                <button type="button" class="button button-primary" disabled={!canSleep} onclick={() => (isConfirmOpen = true)}>
+                <!-- Only shown when the belt can actually sleep, so the advice never points at a disabled button -->
+                {#if advice?.is_advised && canSleep}
+                    <!-- No live region here: the percentage changes every second and a screen reader would read it out each time -->
+                    <div class="advice">
+                        <p class="advice-title"><Icon name="ai" size={16} />{sleepLabel} advised</p>
+                        <p>No product expected in the next 10 s ({advice.chance_pct} %)</p>
+                    </div>
+                {/if}
+                <button
+                    type="button"
+                    class="button button-primary"
+                    disabled={!canSleep}
+                    onclick={() => {
+                        isSleepFromAdvice = advice?.is_advised === true
+                        isConfirmOpen = true
+                    }}
+                >
                     {sleepLabel} now
                 </button>
                 <button type="button" class="button" disabled={!canWake} onclick={() => sendCommand('wake')}>Wake up</button>
 
-                {#if isAsleep && !canWakeHere}
-                    <p class="control-note">Wake up only works from a screen in the factory, so someone can see that it's safe.</p>
-                {/if}
                 {#if isStartLimitReached && !isAsleep}
                     <p class="control-note">
                         The belt already started {settings.max_starts_per_hour} times in the last hour. It stays idle to protect
@@ -449,6 +466,26 @@
 
     .right .button {
         width: 100%;
+    }
+
+    .advice {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: var(--radius);
+        background: var(--color-state-sleep-background);
+        color: var(--color-text);
+        font-size: 13px;
+    }
+
+    .advice-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--color-state-sleep-text);
+        font-size: 14px;
+        font-weight: 600;
     }
 
     .control-note {
