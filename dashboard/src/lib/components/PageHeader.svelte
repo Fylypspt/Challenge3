@@ -20,7 +20,11 @@
      */
     let { title, subtitle = '', backHref, isLivePage = false, badge, actions, showAlerts = true } = $props()
 
+    // Machines send every second, so a gap longer than this means no data is coming in right now
+    const FRESH_FOR_MS = 3000
+
     let isLost = $derived(isConnectionLost(clock.now))
+    let isReceiving = $derived(live.lastMessageAt !== null && clock.now - live.lastMessageAt <= FRESH_FOR_MS)
     let secondsSinceUpdate = $derived(
         live.lastMessageAt === null ? null : Math.max(0, Math.round((clock.now - live.lastMessageAt) / 1000)),
     )
@@ -48,6 +52,9 @@
             {#if isLost}
                 <span class="dot off"></span>
                 Not live
+            {:else if live.isConnected && isReceiving}
+                <span class="dot pulse"></span>
+                Live
             {:else if live.isConnected}
                 <span class="dot"></span>
                 Live{secondsSinceUpdate === null ? '' : `, updated ${secondsSinceUpdate} s ago`}
@@ -144,6 +151,27 @@
 
     .dot.off {
         background: var(--color-text-faint);
+    }
+
+    .dot.pulse {
+        animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+        0%,
+        100% {
+            box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 45%, transparent);
+        }
+
+        50% {
+            box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-primary) 0%, transparent);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .dot.pulse {
+            animation: none;
+        }
     }
 
     .clock {
