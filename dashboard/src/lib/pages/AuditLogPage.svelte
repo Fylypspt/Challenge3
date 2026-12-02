@@ -28,6 +28,7 @@
         standby_after_s: 'standby after (s)',
         standby_temp_c: 'standby temperature (°C)',
         temp_alarm_margin_c: 'temperature alarm (°C)',
+        ai_min_confidence_pct: 'minimum confidence for sleep advice (%)',
     }
 
     let entries = $state(/** @type {AuditEntry[]} */ ([]))
@@ -67,8 +68,10 @@
     function describe(entry) {
         const type = machines.find((machine) => machine.machine_id === entry.machine_id)?.machine_type ?? ''
         if (entry.action === 'sleep') return sleepName(type)
+        if (entry.action === 'sleep via AI advice') return `${sleepName(type)}, via AI advice`
         if (entry.action === 'wake') return 'Wake up'
         const change = entry.action.match(/^change (\w+) to (.+)$/)
+        if (change?.[1] === 'ai_advice_on') return `Turned AI sleep advice ${Number(change[2]) ? 'on' : 'off'}`
         if (change) return `Changed ${SETTING_NAMES[change[1]] ?? change[1]} to ${change[2]}`
         return entry.action
     }

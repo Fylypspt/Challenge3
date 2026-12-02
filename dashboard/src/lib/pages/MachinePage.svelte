@@ -14,7 +14,7 @@
     import { clock } from '../data/clock.svelte.js'
     import { formatClock, formatEnergy, formatMoney, formatNumber, formatPower } from '../data/format.js'
     import { isConnectionLost, live } from '../data/live.svelte.js'
-    import { machineName, sleepName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
+    import { aiAdviceOf, machineName, sleepName, stateInfo, stateMessage, stateOf } from '../data/machines.js'
 
     /** @type {{ machineId: string, machineType: string, canWakeHere: boolean }} */
     let { machineId, machineType, canWakeHere } = $props()
@@ -39,6 +39,8 @@
     let loadError = $state('')
 
     let isConfirmOpen = $state(false)
+    // True when the sleep button was pressed while the AI advised it, so the audit log can show that
+    let isSleepFromAdvice = $state(false)
     let command = $state(/** @type {{ action: string, sentAt: number, doneAt: number | null } | null} */ (null))
     let commandError = $state('')
 
@@ -49,6 +51,7 @@
     let isOffline = $derived(state === 'offline')
     let isAsleep = $derived(kind === 'sleep')
     let isLost = $derived(isConnectionLost(clock.now))
+    let advice = $derived(isLost ? null : aiAdviceOf(status))
     // A belt that sleeps has to start again later, so no sleep when the starts for this hour are used up
     let isStartLimitReached = $derived(
         !isFurnace && startsThisHour !== null && settings.max_starts_per_hour != null && startsThisHour >= settings.max_starts_per_hour,
@@ -143,7 +146,8 @@
         command = null
         commandError = ''
         try {
-            await postJson(`/machines/${machineId}/command`, { action })
+            const fromAdvice = action === 'sleep' && isSleepFromAdvice
+            await postJson(`/machines/${machineId}/command`, fromAdvice ? { action, source: 'ai_advice' } : { action })
             command = { action, sentAt: Date.now(), doneAt: null }
         } catch (error) {
             commandError = error instanceof Error ? error.message : 'Sending did not work, try again'
@@ -294,7 +298,29 @@
         <div class="right">
             <section class="panel">
                 <h2 class="panel-title">Control</h2>
-                <button type="button" class="button button-primary" disabled={!canSleep} onclick={() => (isConfirmOpen = true)}>
+                {#if advice}
+                    <!-- No live region here: the percentage changes every second and a screen reader would read it out each time -->
+                    <div class="advice" class:advised={advice.is_advised}>
+                        {#if advice.chance_pct === null}
+                            <p class="advice-title"><Icon name="ai" size={16} />Waiting for more products</p>
+                            <p>Sleep advice starts after the belt has seen a few products.</p>
+                        {:else if advice.is_advised}
+                            <p class="advice-title"><Icon name="ai" size={16} />{sleepLabel} advised</p>
+                            <p>No product expected in the next 10 s ({advice.chance_pct} %)</p>
+                        {:else}
+                            <p class="advice-title"><Icon name="ai" size={16} />Products expected, keep running</p>
+                        {/if}
+                    </div>
+                {/if}
+                <button
+                    type="button"
+                    class="button button-primary"
+                    disabled={!canSleep}
+                    onclick={() => {
+                        isSleepFromAdvice = advice?.is_advised === true
+                        isConfirmOpen = true
+                    }}
+                >
                     {sleepLabel} now
                 </button>
                 <button type="button" class="button" disabled={!canWake} onclick={() => sendCommand('wake')}>Wake up</button>
@@ -449,6 +475,34 @@
 
     .right .button {
         width: 100%;
+    }
+
+    .advice {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: var(--radius);
+        background: var(--color-sidebar);
+        color: var(--color-text);
+        font-size: 13px;
+    }
+
+    .advice.advised {
+        background: var(--color-state-sleep-background);
+    }
+
+    .advice-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--color-text-muted);
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .advice.advised .advice-title {
+        color: var(--color-state-sleep-text);
     }
 
     .control-note {

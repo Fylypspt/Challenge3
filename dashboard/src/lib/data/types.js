@@ -15,7 +15,12 @@
  *   setpoint_c?: number | null,
  *   recipe?: string | null,
  *   belt_speed_pct?: number | null,
+ *   ai?: AiAdvice | null,
  * }} MachineStatus
+ *
+ * AI sleep advice for a conveyor. chance_pct is the chance that no product comes in the next 10 s,
+ * null while the belt has not seen enough products yet.
+ * @typedef {{ is_advised: boolean, chance_pct: number | null }} AiAdvice
  *
  * @typedef {{
  *   machine_id: string,

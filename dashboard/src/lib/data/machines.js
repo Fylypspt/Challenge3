@@ -39,6 +39,16 @@ export function stateOf(status) {
 }
 
 /**
+ * The AI sleep advice, only while the belt is on. The backend sends null when the advice is off.
+ * @param {import('./types.js').MachineStatus | undefined} status
+ */
+export function aiAdviceOf(status) {
+  const state = stateOf(status)
+  if (state !== 'active' && state !== 'idle') return null
+  return status?.ai ?? null
+}
+
+/**
  * The line under the power number, like "Idle for 2 min, no products on the belt".
  * @param {string} state
  * @param {number | null} seconds how long the machine is in this state, null when unknown

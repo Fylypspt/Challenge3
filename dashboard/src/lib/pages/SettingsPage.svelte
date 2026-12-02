@@ -13,7 +13,8 @@
     /**
      * The fields per machine type. `scale` turns the number on screen into what the backend stores,
      * for example minutes on screen and seconds in the backend.
-     * @type {Record<string, { name: string, label: string, unit: string, scale: number, min: number, max: number, step: number }[]>}
+     * A field with `hint` is an on/off switch, stored as 1 or 0.
+     * @type {Record<string, { name: string, label: string, unit: string, scale: number, min: number, max: number, step: number, hint?: string }[]>}
      */
     const MACHINE_FIELDS = {
         conveyor: [
@@ -21,6 +22,17 @@
             { name: 'sleep_after_s', label: 'Eco sleep after', unit: 's', scale: 1, min: 1, max: 86400, step: 1 },
             { name: 'max_starts_per_hour', label: 'Max starts per hour', unit: 'starts', scale: 1, min: 1, max: 60, step: 1 },
             { name: 'jam_after_s', label: 'Jam alarm after', unit: 's', scale: 1, min: 1, max: 600, step: 1 },
+            {
+                name: 'ai_advice_on',
+                label: 'AI sleep advice',
+                hint: 'Shows a hint on the conveyor page when the belt can probably sleep.',
+                unit: '',
+                scale: 1,
+                min: 0,
+                max: 1,
+                step: 1,
+            },
+            { name: 'ai_min_confidence_pct', label: 'Minimum confidence to show sleep advice', unit: '%', scale: 1, min: 50, max: 95, step: 1 },
         ],
         furnace: [
             { name: 'standby_after_s', label: 'Standby after', unit: 'min', scale: 60, min: 1, max: 1440, step: 1 },
@@ -195,6 +207,21 @@
                 {#if values[machine.machine_id]}
                     <div class="fields">
                         {#each MACHINE_FIELDS[machine.machine_type] as field (field.name)}
+                            {#if field.hint}
+                                <label class="switch-row">
+                                    <span class="switch-text">
+                                        <span class="switch-label">{field.label}</span>
+                                        <span class="switch-hint">{field.hint}</span>
+                                    </span>
+                                    <input
+                                        class="switch"
+                                        type="checkbox"
+                                        role="switch"
+                                        checked={values[machine.machine_id][field.name] === 1}
+                                        onchange={(event) => (values[machine.machine_id][field.name] = event.currentTarget.checked ? 1 : 0)}
+                                    />
+                                </label>
+                            {:else}
                             <label class="field">
                                 <span>{field.label}</span>
                                 <span class="input-with-unit">
@@ -210,6 +237,7 @@
                                     <span class="input-unit">{field.unit}</span>
                                 </span>
                             </label>
+                            {/if}
                         {/each}
                     </div>
                 {/if}
@@ -284,6 +312,80 @@
         gap: 6px;
         font-size: 14px;
         font-weight: 500;
+    }
+
+    .switch-row {
+        display: flex;
+        grid-column: 1 / -1;
+        align-items: center;
+        gap: 12px;
+        margin-top: 8px;
+        padding: 14px;
+        border-radius: var(--radius);
+        background: var(--color-sidebar);
+        cursor: pointer;
+    }
+
+    .switch-text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .switch-label {
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    .switch-hint {
+        color: var(--color-text-muted);
+        font-size: 13px;
+    }
+
+    .switch {
+        position: relative;
+        flex-shrink: 0;
+        width: 52px;
+        height: 30px;
+        margin: 0;
+        border-radius: 15px;
+        background: var(--color-text-faint);
+        cursor: pointer;
+        appearance: none;
+        transition: background-color 150ms ease-out;
+    }
+
+    .switch::after {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #ffffff;
+        content: '';
+        transition: transform 150ms ease-out;
+    }
+
+    .switch:checked {
+        background: var(--color-primary);
+    }
+
+    .switch:checked::after {
+        transform: translateX(22px);
+    }
+
+    .switch:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .switch,
+        .switch::after {
+            transition: none;
+        }
     }
 
     .input-with-unit {
