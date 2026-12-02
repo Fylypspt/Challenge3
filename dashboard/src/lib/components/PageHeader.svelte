@@ -55,9 +55,12 @@
             {:else if live.isConnected && isReceiving}
                 <span class="dot pulse"></span>
                 Live
+            {:else if live.isConnected && secondsSinceUpdate !== null}
+                <span class="dot off"></span>
+                Not updated for {secondsSinceUpdate} s
             {:else if live.isConnected}
-                <span class="dot"></span>
-                Live{secondsSinceUpdate === null ? '' : `, updated ${secondsSinceUpdate} s ago`}
+                <span class="dot off"></span>
+                Waiting for data...
             {:else}
                 <span class="dot off"></span>
                 Connecting...
