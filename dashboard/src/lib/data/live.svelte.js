@@ -13,6 +13,7 @@ const STALE_AFTER_MS = 10000
  *   statuses: Record<string, MachineStatus>,
  *   alerts: Record<number, Alert>,
  *   stateSince: Record<string, number>,
+ *   lastSeenAt: Record<string, number>,
  *   isConnected: boolean,
  *   lastMessageAt: number | null,
  *   disconnectedAt: number | null,
@@ -22,6 +23,8 @@ export const live = $state({
   statuses: {},
   alerts: {},
   stateSince: {},
+  // When each machine last sent real data (an offline message does not count)
+  lastSeenAt: {},
   isConnected: false,
   lastMessageAt: null,
   disconnectedAt: null,
@@ -47,6 +50,7 @@ let lastActivityAt = 0
 export function seedStatuses(machines) {
   for (const machine of machines) {
     if (live.statuses[machine.machine_id]) continue
+    if (machine.status?.ts) live.lastSeenAt[machine.machine_id] = Date.parse(machine.status.ts)
     live.statuses[machine.machine_id] = machine.is_offline
       ? { ...(machine.status ?? {}), machine_id: machine.machine_id, state: 'offline' }
       : (machine.status ?? { machine_id: machine.machine_id, state: 'offline' })
@@ -62,6 +66,7 @@ function receiveStatus(update) {
   }
   live.statuses[update.machine_id] = next
   live.lastMessageAt = Date.now()
+  if (update.state !== 'offline') live.lastSeenAt[update.machine_id] = Date.now()
 }
 
 /** @param {Alert} alert */
@@ -150,6 +155,7 @@ export function clearLive() {
   live.statuses = {}
   live.alerts = {}
   live.stateSince = {}
+  live.lastSeenAt = {}
   live.lastMessageAt = null
   live.disconnectedAt = null
 }
