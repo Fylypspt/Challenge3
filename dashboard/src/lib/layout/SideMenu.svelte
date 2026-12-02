@@ -16,16 +16,49 @@
 
     let isManager = $derived(user.role === 'manager')
 
-    let mainItems = $derived([
-        { path: '/overview', label: 'Overview', icon: 'overview' },
-        ...machines.map((machine) => ({
+    const overviewItem = { path: '/overview', label: 'Overview', icon: 'overview' }
+
+    let machineItems = $derived(
+        machines.map((machine) => ({
             path: `/machines/${machine.machine_id}`,
             label: machineName(machine.machine_id),
             icon: machine.machine_type === 'furnace' ? 'furnace' : 'conveyor',
         })),
+    )
+
+    const otherItems = [
         { path: '/alerts', label: 'Alerts', icon: 'alerts' },
         { path: '/history', label: 'History', icon: 'history' },
-    ])
+    ]
+
+    // A real factory has 20+ machines, so they sit in a group that opens and closes.
+    // The choice is remembered on this screen.
+    const OPEN_KEY = 'side-menu-machines-open'
+
+    function readIsOpen() {
+        try {
+            return localStorage.getItem(OPEN_KEY) !== 'false'
+        } catch {
+            return true
+        }
+    }
+
+    let isMachinesOpen = $state(readIsOpen())
+    let isOnMachinePage = $derived(currentPath.startsWith('/machines/'))
+
+    function toggleMachines() {
+        isMachinesOpen = !isMachinesOpen
+        try {
+            localStorage.setItem(OPEN_KEY, String(isMachinesOpen))
+        } catch {
+            // Private window or blocked storage: it just isn't remembered
+        }
+    }
+
+    // Opening a machine from somewhere else (like the overview) shows where you are in the menu
+    $effect(() => {
+        if (isOnMachinePage) isMachinesOpen = true
+    })
 
     const managerItems = [
         { path: '/settings', label: 'Settings', icon: 'settings' },
@@ -53,7 +86,33 @@
 <aside>
     <nav aria-label="Main menu">
         <ul>
-            {#each mainItems as link (link.path)}
+            {@render item(overviewItem)}
+            <li>
+                <button
+                    type="button"
+                    class="group-toggle"
+                    class:has-active={isOnMachinePage && !isMachinesOpen}
+                    aria-expanded={isMachinesOpen}
+                    aria-controls="side-menu-machines"
+                    title={isMachinesOpen ? 'Hide machines' : 'Show machines'}
+                    onclick={toggleMachines}
+                >
+                    <Icon name="conveyor" />
+                    <span class="text">Machines</span>
+                    <span class="count">{machines.length}</span>
+                    <span class="chevron" class:open={isMachinesOpen}><Icon name="chevron-down" size={20} /></span>
+                </button>
+                {#if isMachinesOpen}
+                    <ul id="side-menu-machines" class="machines">
+                        {#each machineItems as link (link.path)}
+                            {@render item(link)}
+                        {:else}
+                            <li class="no-machines">No machines yet</li>
+                        {/each}
+                    </ul>
+                {/if}
+            </li>
+            {#each otherItems as link (link.path)}
                 {@render item(link)}
             {/each}
         </ul>
@@ -73,7 +132,7 @@
             <p class="name">{user.username}</p>
             <p class="role">{isManager ? 'Manager' : 'Operator'}</p>
         </div>
-        <button type="button" onclick={onLogOut} aria-label="Log out" title="Log out">
+        <button type="button" class="log-out" onclick={onLogOut} aria-label="Log out" title="Log out">
             <Icon name="log-out" size={20} />
         </button>
     </div>
@@ -117,8 +176,70 @@
         text-decoration: none;
     }
 
-    a:hover {
+    a:hover,
+    .group-toggle:hover {
         background: var(--color-background);
+    }
+
+    .group-toggle {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        height: 52px;
+        padding: 0 12px 0 14px;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        background: none;
+        color: var(--color-text-nav);
+        font: inherit;
+        font-size: 16px;
+        font-weight: 500;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .group-toggle.has-active {
+        color: var(--color-text);
+        font-weight: 600;
+    }
+
+    .count {
+        color: var(--color-text-faint);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .chevron {
+        display: inline-flex;
+        transform: rotate(-90deg);
+        transition: transform 150ms ease-out;
+    }
+
+    .chevron.open {
+        transform: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .chevron {
+            transition: none;
+        }
+    }
+
+    .machines {
+        margin-top: 4px;
+        padding-left: 12px;
+    }
+
+    .machines a {
+        height: 44px;
+        font-size: 15px;
+    }
+
+    .no-machines {
+        padding: 8px 14px;
+        color: var(--color-text-faint);
+        font-size: 14px;
     }
 
     a:focus-visible,
@@ -188,7 +309,7 @@
         font-size: 13px;
     }
 
-    button {
+    .log-out {
         display: flex;
         align-items: center;
         justify-content: center;
@@ -201,7 +322,7 @@
         cursor: pointer;
     }
 
-    button:hover {
+    .log-out:hover {
         background: var(--color-sidebar);
     }
 
@@ -219,8 +340,26 @@
 
         .text,
         .group-label,
-        .who {
+        .who,
+        .count,
+        .no-machines {
             display: none;
+        }
+
+        .group-toggle {
+            position: relative;
+            justify-content: center;
+            padding: 0;
+        }
+
+        .chevron {
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+        }
+
+        .machines {
+            padding-left: 0;
         }
 
         a .badge {
