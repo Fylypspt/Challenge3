@@ -298,18 +298,12 @@
         <div class="right">
             <section class="panel">
                 <h2 class="panel-title">Control</h2>
-                {#if advice}
+                <!-- Only shown when the belt can actually sleep, so the advice never points at a disabled button -->
+                {#if advice?.is_advised && canSleep}
                     <!-- No live region here: the percentage changes every second and a screen reader would read it out each time -->
-                    <div class="advice" class:advised={advice.is_advised}>
-                        {#if advice.chance_pct === null}
-                            <p class="advice-title"><Icon name="ai" size={16} />Waiting for more products</p>
-                            <p>Sleep advice starts after the belt has seen a few products.</p>
-                        {:else if advice.is_advised}
-                            <p class="advice-title"><Icon name="ai" size={16} />{sleepLabel} advised</p>
-                            <p>No product expected in the next 10 s ({advice.chance_pct} %)</p>
-                        {:else}
-                            <p class="advice-title"><Icon name="ai" size={16} />Products expected, keep running</p>
-                        {/if}
+                    <div class="advice">
+                        <p class="advice-title"><Icon name="ai" size={16} />{sleepLabel} advised</p>
+                        <p>No product expected in the next 10 s ({advice.chance_pct} %)</p>
                     </div>
                 {/if}
                 <button
@@ -480,26 +474,18 @@
         gap: 4px;
         padding: 10px 12px;
         border-radius: var(--radius);
-        background: var(--color-sidebar);
+        background: var(--color-state-sleep-background);
         color: var(--color-text);
         font-size: 13px;
-    }
-
-    .advice.advised {
-        background: var(--color-state-sleep-background);
     }
 
     .advice-title {
         display: flex;
         align-items: center;
         gap: 6px;
-        color: var(--color-text-muted);
+        color: var(--color-state-sleep-text);
         font-size: 14px;
         font-weight: 600;
-    }
-
-    .advice.advised .advice-title {
-        color: var(--color-state-sleep-text);
     }
 
     .control-note {
