@@ -180,68 +180,72 @@
         <p class="message {message.tone}" role="status">{message.text}</p>
     {/if}
 
-    <fieldset class="panel" disabled={isLoading}>
-        <legend class="panel-title">Energy</legend>
-        <div class="fields">
-            <label class="field">
-                <span>Electricity price</span>
-                <span class="input-with-unit">
-                    <input class="input" type="number" min="0.01" max="5" step="0.01" required bind:value={energy.price_eur_per_kwh} />
-                    <span class="input-unit">€ per kWh</span>
-                </span>
-            </label>
-            <label class="field">
-                <span>CO₂ per kWh</span>
-                <span class="input-with-unit">
-                    <input class="input" type="number" min="0" max="2" step="0.01" required bind:value={energy.co2_kg_per_kwh} />
-                    <span class="input-unit">kg per kWh</span>
-                </span>
-            </label>
-        </div>
-    </fieldset>
+    <div class="panel">
+        <fieldset disabled={isLoading}>
+            <legend class="panel-title">Energy</legend>
+            <div class="fields">
+                <label class="field">
+                    <span>Electricity price</span>
+                    <span class="input-with-unit">
+                        <input class="input" type="number" min="0.01" max="5" step="0.01" required bind:value={energy.price_eur_per_kwh} />
+                        <span class="input-unit">€ per kWh</span>
+                    </span>
+                </label>
+                <label class="field">
+                    <span>CO₂ per kWh</span>
+                    <span class="input-with-unit">
+                        <input class="input" type="number" min="0" max="2" step="0.01" required bind:value={energy.co2_kg_per_kwh} />
+                        <span class="input-unit">kg per kWh</span>
+                    </span>
+                </label>
+            </div>
+        </fieldset>
+    </div>
 
     <div class="machines">
         {#each editableMachines as machine (machine.machine_id)}
-            <fieldset class="panel" disabled={isLoading || !values[machine.machine_id]}>
-                <legend class="panel-title">{machineName(machine.machine_id)}</legend>
-                {#if values[machine.machine_id]}
-                    <div class="fields">
-                        {#each MACHINE_FIELDS[machine.machine_type] as field (field.name)}
-                            {#if field.hint}
-                                <label class="switch-row">
-                                    <span class="switch-text">
-                                        <span class="switch-label">{field.label}</span>
-                                        <span class="switch-hint">{field.hint}</span>
-                                    </span>
-                                    <input
-                                        class="switch"
-                                        type="checkbox"
-                                        role="switch"
-                                        checked={values[machine.machine_id][field.name] === 1}
-                                        onchange={(event) => (values[machine.machine_id][field.name] = event.currentTarget.checked ? 1 : 0)}
-                                    />
-                                </label>
-                            {:else}
-                            <label class="field">
-                                <span>{field.label}</span>
-                                <span class="input-with-unit">
-                                    <input
-                                        class="input"
-                                        type="number"
-                                        min={field.min}
-                                        max={field.max}
-                                        step={field.step}
-                                        required
-                                        bind:value={values[machine.machine_id][field.name]}
-                                    />
-                                    <span class="input-unit">{field.unit}</span>
-                                </span>
-                            </label>
-                            {/if}
-                        {/each}
-                    </div>
-                {/if}
-            </fieldset>
+            <div class="panel">
+                <fieldset disabled={isLoading || !values[machine.machine_id]}>
+                    <legend class="panel-title">{machineName(machine.machine_id)}</legend>
+                    {#if values[machine.machine_id]}
+                        <div class="fields">
+                            {#each MACHINE_FIELDS[machine.machine_type] as field (field.name)}
+                                {#if field.hint}
+                                    <label class="switch-row">
+                                        <span class="switch-text">
+                                            <span class="switch-label">{field.label}</span>
+                                            <span class="switch-hint">{field.hint}</span>
+                                        </span>
+                                        <input
+                                            class="switch"
+                                            type="checkbox"
+                                            role="switch"
+                                            checked={values[machine.machine_id][field.name] === 1}
+                                            onchange={(event) => (values[machine.machine_id][field.name] = event.currentTarget.checked ? 1 : 0)}
+                                        />
+                                    </label>
+                                {:else}
+                                    <label class="field">
+                                        <span>{field.label}</span>
+                                        <span class="input-with-unit">
+                                            <input
+                                                class="input"
+                                                type="number"
+                                                min={field.min}
+                                                max={field.max}
+                                                step={field.step}
+                                                required
+                                                bind:value={values[machine.machine_id][field.name]}
+                                            />
+                                            <span class="input-unit">{field.unit}</span>
+                                        </span>
+                                    </label>
+                                {/if}
+                            {/each}
+                        </div>
+                    {/if}
+                </fieldset>
+            </div>
         {:else}
             {#if !isLoading}
                 <p class="last-change">No machines to set up yet.</p>
@@ -282,8 +286,15 @@
         color: var(--color-danger);
     }
 
+    /* The panel draws the border, so the legend has no fieldset border to cut through */
     fieldset {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
         margin: 0;
+        padding: 0;
+        border: 0;
     }
 
     legend {
@@ -388,26 +399,43 @@
         }
     }
 
+    /* The box around the field and its unit, so the number arrows sit right next to the unit */
     .input-with-unit {
-        position: relative;
         display: flex;
+        align-items: center;
+        gap: 10px;
+        height: var(--height-input);
+        padding: 0 14px 0 16px;
+        border: 1px solid var(--color-border-input);
+        border-radius: var(--radius);
+        background: var(--color-background);
+    }
+
+    .input-with-unit:focus-within {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
     }
 
     .input-with-unit .input {
-        width: 100%;
-        padding-right: 100px;
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
         font-variant-numeric: tabular-nums;
     }
 
+    .input-with-unit .input:focus-visible {
+        outline: none;
+    }
+
     .input-unit {
-        position: absolute;
-        top: 50%;
-        right: 14px;
+        flex-shrink: 0;
         color: var(--color-text-muted);
         font-size: 14px;
         font-weight: 400;
-        transform: translateY(-50%);
-        pointer-events: none;
+        white-space: nowrap;
     }
 
     @media (max-width: 1100px) {
