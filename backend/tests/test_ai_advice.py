@@ -40,6 +40,7 @@ class FakePredictor:
     def __init__(self, chance: float):
         self.chance = chance
         self.inputs: dict | None = None
+        self.meta = {"horizon_seconds": 10}
 
     def predict(self, **inputs) -> dict:
         self.inputs = inputs
@@ -98,23 +99,23 @@ class Advice(AdviceTestCase):
     def test_advised_above_the_minimum_confidence(self):
         self.send_products(0, 10)
         advice = ai_advice.advice_for(conveyor_status(30), SETTINGS)
-        self.assertEqual(advice, {"is_advised": True, "chance_pct": 80})
+        self.assertEqual(advice, {"is_advised": True, "chance_pct": 80, "horizon_s": 10})
         self.assertEqual(ai_advice.predictor.inputs["seconds_since_product_s"], 20.0)
 
     def test_not_advised_below_the_minimum_confidence(self):
         self.send_products(0, 10)
         advice = ai_advice.advice_for(conveyor_status(30), {**SETTINGS, "ai_min_confidence_pct": 85})
-        self.assertEqual(advice, {"is_advised": False, "chance_pct": 80})
+        self.assertEqual(advice, {"is_advised": False, "chance_pct": 80, "horizon_s": 10})
 
     def test_not_advised_when_the_starts_are_used_up(self):
         self.send_products(0, 10)
         with mock.patch.object(ai_advice, "starts_in_last_hour", return_value=SETTINGS["max_starts_per_hour"]):
             advice = ai_advice.advice_for(conveyor_status(30), SETTINGS)
-        self.assertEqual(advice, {"is_advised": False, "chance_pct": 80})
+        self.assertEqual(advice, {"is_advised": False, "chance_pct": 80, "horizon_s": 10})
 
     def test_waits_for_enough_products(self):
         self.send_products(0)
-        self.assertEqual(ai_advice.advice_for(conveyor_status(5), SETTINGS), {"is_advised": False, "chance_pct": None})
+        self.assertEqual(ai_advice.advice_for(conveyor_status(5), SETTINGS), {"is_advised": False, "chance_pct": None, "horizon_s": 10})
 
     def test_no_advice_while_a_product_is_on_the_sensor(self):
         self.send_products(0, 10)
@@ -146,7 +147,9 @@ class GeorgisModel(unittest.TestCase):
             ai_advice.load_model()
             self.assertIsNone(ai_advice.load_error)
             result = ai_advice.predictor.predict(seconds_since_product_s=30, products_per_min=3, avg_interval_s=5)
+            horizon = ai_advice.horizon_s()
         self.assertEqual(result["status"], "ok")
+        self.assertEqual(horizon, 10)
         self.assertGreater(result["probability_no_product_within_10s"], 0.7)
 
 

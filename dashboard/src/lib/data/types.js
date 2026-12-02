@@ -18,9 +18,9 @@
  *   ai?: AiAdvice | null,
  * }} MachineStatus
  *
- * AI sleep advice for a conveyor. chance_pct is the chance that no product comes in the next 10 s,
- * null while the belt has not seen enough products yet.
- * @typedef {{ is_advised: boolean, chance_pct: number | null }} AiAdvice
+ * AI sleep advice for a conveyor. chance_pct is the chance that no product comes in the next horizon_s
+ * seconds, null while the belt has not seen enough products yet. horizon_s comes from the trained model.
+ * @typedef {{ is_advised: boolean, chance_pct: number | null, horizon_s: number | null }} AiAdvice
  *
  * @typedef {{
  *   machine_id: string,

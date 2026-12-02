@@ -17,6 +17,8 @@ ADVICE_STATES = {"active", "idle"}
 
 
 class Predictor(Protocol):
+    meta: dict
+
     def predict(self, *, seconds_since_product_s: float, products_per_min: float, avg_interval_s: float) -> dict: ...
 
 
@@ -71,9 +73,15 @@ def model_inputs(times: deque[datetime], now: datetime) -> dict[str, float] | No
     }
 
 
+def horizon_s() -> int | None:
+    """How many seconds ahead the model looks. It is set when the model is trained, not a setting."""
+    horizon = predictor.meta.get("horizon_seconds") if predictor is not None else None
+    return int(horizon) if isinstance(horizon, (int, float)) else None
+
+
 def advice_for(status: StatusMessage, settings: dict[str, float]) -> dict | None:
-    """None: no advice to show. Otherwise {"is_advised", "chance_pct"}, where chance_pct is the chance
-    that no product comes in the next 10 s, or None while there are not enough products yet."""
+    """None: no advice to show. Otherwise {"is_advised", "chance_pct", "horizon_s"}, where chance_pct is the
+    chance that no product comes in the next horizon_s seconds, or None while there are not enough products yet."""
     if status.machine_type != "conveyor":
         return None
     remember_product(status)
@@ -85,14 +93,14 @@ def advice_for(status: StatusMessage, settings: dict[str, float]) -> dict | None
 
     inputs = model_inputs(arrivals[status.machine_id], status.ts)
     if inputs is None:
-        return {"is_advised": False, "chance_pct": None}
+        return {"is_advised": False, "chance_pct": None, "horizon_s": horizon_s()}
     try:
         result = predictor.predict(**inputs)
     except Exception as error:
         print(f"{status.machine_id}: the AI model gave an error: {error}")
         return None
     if result.get("status") != "ok":
-        return {"is_advised": False, "chance_pct": None}
+        return {"is_advised": False, "chance_pct": None, "horizon_s": horizon_s()}
 
     chance = float(result["probability_no_product_within_10s"])
     # A product on the sensor right now means the belt is busy, so no sleep advice then
@@ -101,4 +109,4 @@ def advice_for(status: StatusMessage, settings: dict[str, float]) -> dict | None
     # Checked last, so the database is only asked in the few seconds the advice would show.
     if is_advised and starts_in_last_hour(status.machine_id) >= settings["max_starts_per_hour"]:
         is_advised = False
-    return {"is_advised": is_advised, "chance_pct": round(chance * 100)}
+    return {"is_advised": is_advised, "chance_pct": round(chance * 100), "horizon_s": horizon_s()}
