@@ -52,9 +52,12 @@ class AdviceTestCase(unittest.TestCase):
         ai_advice.was_detected.clear()
         self.predictor_patch = mock.patch.object(ai_advice, "predictor", FakePredictor(0.8))
         self.predictor_patch.start()
+        self.starts_patch = mock.patch.object(ai_advice, "starts_in_last_hour", return_value=0)
+        self.starts_patch.start()
 
     def tearDown(self):
         self.predictor_patch.stop()
+        self.starts_patch.stop()
 
     def send_products(self, *times_s: float) -> None:
         """Each product blocks the sensor for one message, then the sensor is free again."""
@@ -101,6 +104,12 @@ class Advice(AdviceTestCase):
     def test_not_advised_below_the_minimum_confidence(self):
         self.send_products(0, 10)
         advice = ai_advice.advice_for(conveyor_status(30), {**SETTINGS, "ai_min_confidence_pct": 85})
+        self.assertEqual(advice, {"is_advised": False, "chance_pct": 80})
+
+    def test_not_advised_when_the_starts_are_used_up(self):
+        self.send_products(0, 10)
+        with mock.patch.object(ai_advice, "starts_in_last_hour", return_value=SETTINGS["max_starts_per_hour"]):
+            advice = ai_advice.advice_for(conveyor_status(30), SETTINGS)
         self.assertEqual(advice, {"is_advised": False, "chance_pct": 80})
 
     def test_waits_for_enough_products(self):

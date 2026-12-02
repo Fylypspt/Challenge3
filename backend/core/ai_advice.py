@@ -10,6 +10,7 @@ from typing import Protocol
 
 from core.config import AI_HISTORY_S
 from core.models import StatusMessage
+from core.reports import starts_in_last_hour
 
 # Advice only makes sense while the belt is on. Asleep, offline or emergency stop: no advice.
 ADVICE_STATES = {"active", "idle"}
@@ -96,4 +97,8 @@ def advice_for(status: StatusMessage, settings: dict[str, float]) -> dict | None
     chance = float(result["probability_no_product_within_10s"])
     # A product on the sensor right now means the belt is busy, so no sleep advice then
     is_advised = not status.is_product_detected and chance * 100 >= settings["ai_min_confidence_pct"]
+    # When the starts for this hour are used up the belt can't sleep, so advising it would only confuse.
+    # Checked last, so the database is only asked in the few seconds the advice would show.
+    if is_advised and starts_in_last_hour(status.machine_id) >= settings["max_starts_per_hour"]:
+        is_advised = False
     return {"is_advised": is_advised, "chance_pct": round(chance * 100)}
