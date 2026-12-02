@@ -8,36 +8,44 @@
     const SPREAD_C = 40
     const TICKS = 5
 
-    let low = $derived((setpoint ?? 190) - SPREAD_C)
-    let high = $derived((setpoint ?? 190) + SPREAD_C)
+    // Without a setpoint (the ESP32 can send only temperatures) the scale is centered on the average zone
+    let center = $derived(setpoint ?? (temps?.length ? temps.reduce((sum, temp) => sum + temp, 0) / temps.length : 190))
+    let low = $derived(Math.round(center) - SPREAD_C)
+    let high = $derived(Math.round(center) + SPREAD_C)
     let ticks = $derived(Array.from({ length: TICKS }, (_, index) => low + ((high - low) / (TICKS - 1)) * index))
 
     /** Place on the scale from 0 to 100%. @param {number} value */
     const percent = (value) => Math.max(0, Math.min(100, ((value - low) / (high - low)) * 100))
 </script>
 
-{#if !temps?.length || setpoint == null}
+{#if !temps?.length}
     <p class="empty">No temperatures yet</p>
 {:else}
     <div class="zones">
         {#each temps as temp, index (index)}
-            {@const difference = temp - setpoint}
-            {@const isOutside = Math.abs(difference) > margin}
+            {@const difference = setpoint == null ? null : temp - setpoint}
+            {@const isOutside = difference !== null && Math.abs(difference) > margin}
             <div class="zone">
                 <span class="name">Zone {index + 1}</span>
                 <div class="graph" role="img" aria-label="Zone {index + 1}: {formatNumber(temp, 1)} °C">
                     <span class="track"></span>
-                    <span
-                        class="allowed"
-                        style:left="{percent(setpoint - margin)}%"
-                        style:width="{percent(setpoint + margin) - percent(setpoint - margin)}%"
-                    ></span>
+                    {#if setpoint != null}
+                        <span
+                            class="allowed"
+                            style:left="{percent(setpoint - margin)}%"
+                            style:width="{percent(setpoint + margin) - percent(setpoint - margin)}%"
+                        ></span>
+                    {/if}
                     <span class="value" class:outside={isOutside} style:width="{percent(temp)}%"></span>
-                    <span class="setpoint" style:left="{percent(setpoint)}%"></span>
+                    {#if setpoint != null}
+                        <span class="setpoint" style:left="{percent(setpoint)}%"></span>
+                    {/if}
                 </div>
                 <span class="temp" class:outside={isOutside}>{formatNumber(temp, 1)} °C</span>
                 <span class="difference" class:outside={isOutside}>
-                    {difference >= 0 ? '+' : '−'}{formatNumber(Math.abs(difference), 1)}
+                    {#if difference !== null}
+                        {difference >= 0 ? '+' : '−'}{formatNumber(Math.abs(difference), 1)}
+                    {/if}
                 </span>
             </div>
         {/each}
