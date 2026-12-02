@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from core import ai_advice
 from core.alerts import load_open_alerts
 from core.cleanup import clean_up_every_night
 from core.config import DASHBOARD_DIR
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
     load_open_alerts()
     app.state.mqtt = None
     tasks = [
+        asyncio.create_task(asyncio.to_thread(ai_advice.load_model)),
         asyncio.create_task(listen_to_machines(app)),
         asyncio.create_task(watch_for_offline()),
         asyncio.create_task(clean_up_every_night()),
@@ -69,6 +71,9 @@ async def health_check():
         "last_saved_at": last_saved_at,
         "last_error": listener_health["last_error"],
         "last_error_at": last_error_at,
+        # Not a problem for the check above: without the model only the sleep advice is missing
+        "ai_model_loaded": ai_advice.predictor is not None,
+        "ai_model_error": ai_advice.load_error,
     }
     return JSONResponse(body, status_code=503 if problems else 200)
 

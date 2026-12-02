@@ -36,6 +36,8 @@ DEFAULT_MACHINE_SETTINGS = {
         "sleep_after_s": 30,
         "max_starts_per_hour": 6,
         "jam_after_s": 10,
+        "ai_advice_on": 1,
+        "ai_min_confidence_pct": 70,
     },
     "furnace": {
         "standby_after_s": 900,
@@ -43,6 +45,12 @@ DEFAULT_MACHINE_SETTINGS = {
         "temp_alarm_margin_c": 10,
     },
 }
+
+# Only used on the Pi, so they are not sent to the machines
+PI_ONLY_MACHINE_SETTINGS = {"ai_advice_on", "ai_min_confidence_pct"}
+
+# AI sleep advice: product arrivals older than this are forgotten
+AI_HISTORY_S = 3600
 
 # Machine states
 MACHINE_STATES = {

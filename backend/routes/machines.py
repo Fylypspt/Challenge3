@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from core.auth import current_user, manager_only
-from core.commands import Command, check_command, start_confirmation
+from core.commands import Command, audit_action, check_command, start_confirmation
 from core.database import all_machines, machine_type_of, update_audit_result, write_audit_log
 from core.live import latest_status, offline
 from core.machine_config import publish_machine_config
@@ -21,6 +21,8 @@ class MachineSettingsUpdate(BaseModel):
     standby_after_s: int | None = Field(default=None, ge=60, le=86400)
     standby_temp_c: float | None = Field(default=None, ge=0, le=400)
     temp_alarm_margin_c: float | None = Field(default=None, gt=0, le=100)
+    ai_advice_on: int | None = Field(default=None, ge=0, le=1)
+    ai_min_confidence_pct: int | None = Field(default=None, ge=50, le=95)
 
 
 def machine_type_or_404(machine_id: str) -> str:
@@ -87,11 +89,12 @@ async def send_command(
     if mqtt is None:
         raise HTTPException(status_code=503, detail="No connection to Mosquitto")
 
-    audit_id = write_audit_log(user["username"], machine_id, command.action, "Sent")
+    audit_id = write_audit_log(user["username"], machine_id, audit_action(command), "Sent")
     try:
         await mqtt.publish(
             f"factory/{machine_id}/command",
-            payload=command.model_dump_json(),
+            # The machine only needs the action
+            payload=command.model_dump_json(include={"action"}),
             qos=1,
         )
     except aiomqtt.MqttError:

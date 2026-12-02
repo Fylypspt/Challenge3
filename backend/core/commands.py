@@ -21,6 +21,14 @@ waiting_for_confirmation: set[asyncio.Task] = set()
 
 class Command(BaseModel):
     action: Literal["sleep", "wake"]
+    # Set by the dashboard when the sleep button was pressed while the AI advised it. Only for the audit log.
+    source: Literal["ai_advice"] | None = None
+
+
+def audit_action(command: Command) -> str:
+    if command.action == "sleep" and command.source == "ai_advice":
+        return "sleep via AI advice"
+    return command.action
 
 
 def check_command(machine_id: str, command: Command, user: dict, client_host: str | None) -> None:
