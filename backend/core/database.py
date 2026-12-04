@@ -25,8 +25,54 @@ def open_read_connection() -> sqlite3.Connection:
 
 def create_tables(connection: sqlite3.Connection = db) -> None:
     connection.executescript(SCHEMA_FILE.read_text())
+    migrate_machine_extensions(connection)
     start_settings_history(connection)
 
+
+
+def migrate_machine_extensions(connection: sqlite3.Connection) -> None:
+    """Add process columns and widen machine/alert CHECK constraints on existing installations."""
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(readings)")}
+    for name in ("pressure_bar", "oil_temp_c", "oil_level_pct", "flow_l_min", "vibration_mm_s"):
+        if name not in columns:
+            connection.execute(f"ALTER TABLE readings ADD COLUMN {name} REAL")
+
+    machine_sql = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='machines'"
+    ).fetchone()[0]
+    if "hydraulic_press" not in machine_sql:
+        connection.executescript("""
+            ALTER TABLE machines RENAME TO machines_old;
+            CREATE TABLE machines (
+                machine_id TEXT PRIMARY KEY,
+                machine_type TEXT NOT NULL CHECK (machine_type IN ('conveyor','furnace','hydraulic_press','water_pump')),
+                first_seen TEXT NOT NULL
+            );
+            INSERT INTO machines SELECT * FROM machines_old;
+            DROP TABLE machines_old;
+        """)
+
+    alert_sql = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='alerts'"
+    ).fetchone()[0]
+    if "pump_dry_run" not in alert_sql:
+        connection.executescript("""
+            ALTER TABLE alerts RENAME TO alerts_old;
+            CREATE TABLE alerts (
+                id INTEGER PRIMARY KEY,
+                machine_id TEXT NOT NULL,
+                type TEXT NOT NULL CHECK (type IN (
+                    'estop','temperature','offline','jam','press_pressure','oil_temperature',
+                    'oil_level','pump_dry_run','pump_pressure','pump_vibration'
+                )),
+                message TEXT NOT NULL,
+                started_at TEXT NOT NULL,
+                solved_at TEXT
+            );
+            INSERT INTO alerts SELECT * FROM alerts_old;
+            DROP TABLE alerts_old;
+        """)
+    connection.commit()
 
 def start_settings_history(connection: sqlite3.Connection) -> None:
     with connection:
@@ -71,8 +117,9 @@ def save_reading(status: StatusMessage, step_wh: float) -> None:
     db.execute(
         """
         INSERT INTO readings (machine_id, ts, state, power_w, voltage_v, current_a,
-                              step_energy_wh, is_product_detected, is_estop_pressed)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              step_energy_wh, is_product_detected, is_estop_pressed,
+                              pressure_bar, oil_temp_c, oil_level_pct, flow_l_min, vibration_mm_s)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             status.machine_id,
@@ -84,6 +131,11 @@ def save_reading(status: StatusMessage, step_wh: float) -> None:
             step_wh,
             status.is_product_detected,
             status.is_estop_pressed,
+            status.pressure_bar,
+            status.oil_temp_c,
+            status.oil_level_pct,
+            status.flow_l_min,
+            status.vibration_mm_s,
         ),
     )
     db.commit()

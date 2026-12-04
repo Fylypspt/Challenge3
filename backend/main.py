@@ -3,7 +3,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -63,19 +63,29 @@ async def health_check():
     # No machine data is not a problem by itself: on a closed day all machines are off.
     # That case shows as offline alerts on the dashboard.
 
-    body = {
-        "status": "problem" if problems else "ok",
-        "problems": problems,
-        "mqtt_connected": mqtt_connected,
-        "seconds_since_last_message": seconds_since_message,
-        "last_saved_at": last_saved_at,
-        "last_error": listener_health["last_error"],
-        "last_error_at": last_error_at,
-        # Not a problem for the check above: without the model only the sleep advice is missing
-        "ai_model_loaded": ai_advice.predictor is not None,
-        "ai_model_error": ai_advice.load_error,
-    }
+    # Public health output deliberately reveals no machine, broker, filesystem or exception details.
+    body = {"status": "problem" if problems else "ok"}
     return JSONResponse(body, status_code=503 if problems else 200)
+
+
+def allowed_origins(request: Request) -> set[str]:
+    """The address the dashboard itself is opened on, plus the extra ones in APP_ORIGINS (for example Vite).
+    nginx passes the Host header on, so this works for every name of the Pi without extra settings."""
+    host = request.headers.get("host", "")
+    own = {f"http://{host}", f"https://{host}"} if host else set()
+    extra = {item.strip().rstrip("/") for item in os.environ.get("APP_ORIGINS", "").split(",") if item.strip()}
+    return own | extra
+
+
+@app.middleware("http")
+async def enforce_same_origin_for_writes(request: Request, call_next):
+    """Blocks writes that come from another website (CSRF). Browsers send Origin with every
+    POST, PUT, PATCH and DELETE, so a request without it or from a strange origin is refused."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin", "").rstrip("/")
+        if origin not in allowed_origins(request):
+            return JSONResponse({"detail": "Request origin is not allowed"}, status_code=403)
+    return await call_next(request)
 
 
 app.include_router(account.router)

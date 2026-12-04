@@ -9,6 +9,7 @@ import time
 import paho.mqtt.client as mqtt
 
 from simulator.machines import Conveyor, Furnace, Machine
+from simulator.process_machines import HydraulicPress, WaterPump
 
 HELP = """Commands (type one and press Enter):
   estop conveyor | estop furnace   press or release the emergency stop
@@ -183,6 +184,8 @@ def main() -> None:
     parser.add_argument("--cafile", help="CA certificate of the broker, turns on TLS (use with --port 8883)")
     parser.add_argument("--conveyor", default="conveyor_1", help="machine_id of the conveyor, empty to leave it out")
     parser.add_argument("--furnace", default="furnace_1", help="machine_id of the furnace, empty to leave it out")
+    parser.add_argument("--hydraulic-press", default="", help="optional hydraulic press machine_id")
+    parser.add_argument("--water-pump", default="", help="optional water pump machine_id")
     parser.add_argument("--scenarios", action="store_true", help="start with random scenarios on")
     args = parser.parse_args()
     if args.scenarios:
@@ -193,6 +196,10 @@ def main() -> None:
         machines[args.conveyor] = Conveyor(args.conveyor)
     if args.furnace:
         machines[args.furnace] = Furnace(args.furnace)
+    if args.hydraulic_press:
+        machines[args.hydraulic_press] = HydraulicPress(args.hydraulic_press)
+    if args.water_pump:
+        machines[args.water_pump] = WaterPump(args.water_pump)
     if not machines:
         sys.exit("Nothing to simulate")
 

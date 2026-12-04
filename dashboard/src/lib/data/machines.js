@@ -21,6 +21,8 @@ export const STATES = {
   hot_idle: { label: 'Hot idle', kind: 'idle' },
   eco_sleep: { label: 'Eco sleep', kind: 'sleep' },
   standby: { label: 'Standby', kind: 'sleep' },
+  pressing: { label: 'Pressing', kind: 'running' },
+  running: { label: 'Running', kind: 'running' },
   offline: { label: 'Offline', kind: 'offline' },
   estop: { label: 'Emergency stop', kind: 'estop' },
 }
@@ -80,7 +82,9 @@ export function stateMessage(state, seconds, isAtLeast) {
 
 /** Alarm for things that need someone now, warning for the rest. @param {string} alertType */
 export function alertSeverity(alertType) {
-  return alertType === 'estop' || alertType === 'temperature' ? 'alarm' : 'warning'
+  return ['estop', 'temperature', 'press_pressure', 'oil_temperature', 'pump_dry_run'].includes(alertType)
+    ? 'alarm'
+    : 'warning' 
 }
 
 /** What the sleep button is called for this machine. @param {string} machineType */

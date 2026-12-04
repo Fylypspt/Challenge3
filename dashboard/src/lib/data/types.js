@@ -15,6 +15,11 @@
  *   setpoint_c?: number | null,
  *   recipe?: string | null,
  *   belt_speed_pct?: number | null,
+ *   pressure_bar?: number | null,
+ *   oil_temp_c?: number | null,
+ *   oil_level_pct?: number | null,
+ *   flow_l_min?: number | null,
+ *   vibration_mm_s?: number | null,
  *   ai?: AiAdvice | null,
  * }} MachineStatus
  *

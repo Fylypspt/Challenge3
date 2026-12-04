@@ -27,6 +27,9 @@
     const DONE_MESSAGE_MS = 10 * 1000
 
     let isFurnace = $derived(machineType === 'furnace')
+    let isHydraulicPress = $derived(machineType === 'hydraulic_press')
+    let isWaterPump = $derived(machineType === 'water_pump')
+    let isNewMachine = $derived(isHydraulicPress || isWaterPump)
     let name = $derived(machineName(machineId))
     let sleepLabel = $derived(sleepName(machineType))
 
@@ -56,7 +59,10 @@
     let isStartLimitReached = $derived(
         !isFurnace && startsThisHour !== null && settings.max_starts_per_hour != null && startsThisHour >= settings.max_starts_per_hour,
     )
-    let canSleep = $derived(!isEstop && !isOffline && !isAsleep && !isLost && !isStartLimitReached)
+    let canSleep = $derived(
+        !isEstop && !isOffline && !isAsleep && !isLost && !isStartLimitReached &&
+        (!isNewMachine || (settings.allow_sleep === 1 && !(isHydraulicPress && state === 'pressing')))
+    )
     let canWake = $derived(isAsleep && !isEstop && !isOffline && !isLost)
 
     let since = $derived(live.stateSince[machineId] ?? firstSeenSince)
@@ -244,7 +250,7 @@
                         <p class="tile-label">Hot idle today</p>
                         <p class="tile-value text-wasted">{hotIdleMinutes} <span class="unit">min</span></p>
                     </div>
-                {:else}
+                {:else if machineType === 'conveyor'}
                     <div class="tile">
                         <p class="tile-label">Products per minute</p>
                         <p class="tile-value">{details?.products_per_min ?? '–'}</p>
@@ -256,6 +262,40 @@
                     <div class="tile">
                         <p class="tile-label">Belt speed</p>
                         <p class="tile-value">{status?.belt_speed_pct ?? '–'} <span class="unit">%</span></p>
+                    </div>
+                {:else if isHydraulicPress}
+                    <div class="tile">
+                        <p class="tile-label">Oil pressure</p>
+                        <p class="tile-value">{status?.pressure_bar ?? '–'} <span class="unit">bar</span></p>
+                    </div>
+                    <div class="tile">
+                        <p class="tile-label">Oil temperature</p>
+                        <p class="tile-value">{status?.oil_temp_c ?? '–'} <span class="unit">°C</span></p>
+                    </div>
+                    <div class="tile">
+                        <p class="tile-label">Oil level</p>
+                        <p class="tile-value">{status?.oil_level_pct ?? '–'} <span class="unit">%</span></p>
+                    </div>
+                    <div class="tile">
+                        <p class="tile-label">Strokes today</p>
+                        <p class="tile-value">{details?.product_count ?? '–'}</p>
+                    </div>
+                {:else if isWaterPump}
+                    <div class="tile">
+                        <p class="tile-label">Flow rate</p>
+                        <p class="tile-value">{status?.flow_l_min ?? '–'} <span class="unit">L/min</span></p>
+                    </div>
+                    <div class="tile">
+                        <p class="tile-label">Discharge pressure</p>
+                        <p class="tile-value">{status?.pressure_bar ?? '–'} <span class="unit">bar</span></p>
+                    </div>
+                    <div class="tile">
+                        <p class="tile-label">Vibration</p>
+                        <p class="tile-value">{status?.vibration_mm_s ?? '–'} <span class="unit">mm/s</span></p>
+                    </div>
+                    <div class="tile">
+                        <p class="tile-label">Dry-run monitoring</p>
+                        <p class="tile-value">{status?.flow_l_min == null ? 'No flow data' : 'Active'}</p>
                     </div>
                 {/if}
             </section>

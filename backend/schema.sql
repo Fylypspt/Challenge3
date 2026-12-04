@@ -11,7 +11,12 @@ CREATE TABLE IF NOT EXISTS readings (
     current_a REAL NOT NULL,
     step_energy_wh REAL NOT NULL,
     is_product_detected INTEGER NOT NULL,
-    is_estop_pressed INTEGER NOT NULL
+    is_estop_pressed INTEGER NOT NULL,
+    pressure_bar REAL,
+    oil_temp_c REAL,
+    oil_level_pct REAL,
+    flow_l_min REAL,
+    vibration_mm_s REAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_readings_machine_ts ON readings (machine_id, ts);
@@ -40,7 +45,7 @@ CREATE VIEW IF NOT EXISTS all_readings AS
 
 CREATE TABLE IF NOT EXISTS machines (
     machine_id TEXT PRIMARY KEY,
-    machine_type TEXT NOT NULL CHECK (machine_type IN ('conveyor', 'furnace')),
+    machine_type TEXT NOT NULL CHECK (machine_type IN ('conveyor', 'furnace', 'hydraulic_press', 'water_pump')),
     first_seen TEXT NOT NULL
 );
 
@@ -63,7 +68,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY,
     machine_id TEXT NOT NULL,
-    type TEXT NOT NULL CHECK (type IN ('estop', 'temperature', 'offline', 'jam')),
+    type TEXT NOT NULL CHECK (type IN ('estop', 'temperature', 'offline', 'jam', 'press_pressure', 'oil_temperature', 'oil_level', 'pump_dry_run', 'pump_pressure', 'pump_vibration')),
     message TEXT NOT NULL,
     started_at TEXT NOT NULL,
     solved_at TEXT

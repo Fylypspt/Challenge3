@@ -11,6 +11,7 @@ from core.models import StatusMessage
 open_alerts: dict[tuple[str, str], int] = {}
 # When the product sensor of a conveyor started being blocked
 blocked_since: dict[str, datetime] = {}
+dry_run_since: dict[str, datetime] = {}
 
 
 def load_open_alerts() -> None:
@@ -73,6 +74,10 @@ def check_status(status: StatusMessage, machine_settings: dict[str, float]) -> N
         check_temperature(status, machine_settings["temp_alarm_margin_c"])
     if status.machine_type == "conveyor":
         check_jam(status, machine_settings["jam_after_s"])
+    elif status.machine_type == "hydraulic_press":
+        check_hydraulic_press(status, machine_settings)
+    elif status.machine_type == "water_pump":
+        check_water_pump(status, machine_settings)
 
 
 def check_temperature(status: StatusMessage, margin_c: float) -> None:
@@ -111,3 +116,68 @@ def check_jam(status: StatusMessage, jam_after_s: float) -> None:
     else:
         blocked_since.pop(status.machine_id, None)
         solve_alert(status.machine_id, "jam")
+
+
+# These thresholds are deliberately configurable placeholders, not certified safety limits.
+def check_hydraulic_press(status: StatusMessage, settings: dict[str, float]) -> None:
+    if status.state == "eco_sleep":
+        for alert_type in ("press_pressure", "oil_temperature", "oil_level"):
+            solve_alert(status.machine_id, alert_type)
+        return
+    if status.pressure_bar is not None and status.pressure_bar > settings["pressure_alarm_bar"]:
+        open_alert(status.machine_id, "press_pressure",
+                   f"Hydraulic pressure is {status.pressure_bar:.1f} bar; configured alert is {settings['pressure_alarm_bar']:.1f} bar")
+    else:
+        solve_alert(status.machine_id, "press_pressure")
+    if status.oil_temp_c is not None and status.oil_temp_c > settings["oil_temp_alarm_c"]:
+        open_alert(status.machine_id, "oil_temperature",
+                   f"Hydraulic oil temperature is {status.oil_temp_c:.1f} °C")
+    else:
+        solve_alert(status.machine_id, "oil_temperature")
+    if status.oil_level_pct is not None and status.oil_level_pct < settings["oil_level_min_pct"]:
+        open_alert(status.machine_id, "oil_level",
+                   f"Hydraulic oil level is {status.oil_level_pct:.1f}%")
+    else:
+        solve_alert(status.machine_id, "oil_level")
+
+
+def check_water_pump(status: StatusMessage, settings: dict[str, float]) -> None:
+    if status.state == "eco_sleep":
+        for alert_type in ("pump_dry_run", "pump_pressure", "pump_vibration"):
+            solve_alert(status.machine_id, alert_type)
+        dry_run_since.pop(status.machine_id, None)
+        return
+
+    if status.state == "running" and status.flow_l_min is not None:
+        if status.flow_l_min < settings["min_flow_l_min"]:
+            since = dry_run_since.setdefault(status.machine_id, status.ts)
+            elapsed = (status.ts - since).total_seconds()
+            if elapsed >= settings["dry_run_after_s"]:
+                open_alert(status.machine_id, "pump_dry_run",
+                           f"Pump flow stayed below {settings['min_flow_l_min']:.1f} L/min for {elapsed:.0f} s")
+        else:
+            dry_run_since.pop(status.machine_id, None)
+            solve_alert(status.machine_id, "pump_dry_run")
+    else:
+        dry_run_since.pop(status.machine_id, None)
+        solve_alert(status.machine_id, "pump_dry_run")
+
+    if status.pressure_bar is not None and status.state == "running":
+        if status.pressure_bar > settings["max_pressure_bar"]:
+            open_alert(status.machine_id, "pump_pressure",
+                       f"Discharge pressure is {status.pressure_bar:.1f} bar; configured maximum is {settings['max_pressure_bar']:.1f} bar")
+        elif status.pressure_bar < settings["min_pressure_bar"]:
+            open_alert(status.machine_id, "pump_pressure",
+                       f"Discharge pressure is {status.pressure_bar:.1f} bar; configured minimum is {settings['min_pressure_bar']:.1f} bar")
+        else:
+            solve_alert(status.machine_id, "pump_pressure")
+    else:
+        solve_alert(status.machine_id, "pump_pressure")
+
+    # Missing optional vibration is unknown, not a healthy reading: leave any existing alert untouched.
+    if status.vibration_mm_s is not None:
+        if status.vibration_mm_s > settings["vibration_alarm_mm_s"]:
+            open_alert(status.machine_id, "pump_vibration",
+                       f"Pump vibration is {status.vibration_mm_s:.1f} mm/s")
+        else:
+            solve_alert(status.machine_id, "pump_vibration")

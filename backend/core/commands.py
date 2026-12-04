@@ -30,6 +30,7 @@ def audit_action(command: Command) -> str:
     return command.action
 
 
+
 def check_command(machine_id: str, command: Command, user: dict) -> None:
     if machine_id not in latest_status:
         raise HTTPException(status_code=404, detail="Unknown machine")
@@ -39,8 +40,25 @@ def check_command(machine_id: str, command: Command, user: dict) -> None:
         raise HTTPException(status_code=409, detail="The machine is offline")
     if latest_status[machine_id].get("is_estop_pressed"):
         raise HTTPException(status_code=409, detail="The emergency stop is pressed")
-    if command.action == "sleep" and machine_type_of(machine_id) == "conveyor":
+    machine_type = machine_type_of(machine_id)
+    if command.action == "sleep" and machine_type == "conveyor":
         check_starts_left(machine_id)
+    if command.action == "sleep" and machine_type in {"hydraulic_press", "water_pump"}:
+        settings = get_machine_settings(machine_id, machine_type)
+        if not settings.get("allow_sleep", 0):
+            raise HTTPException(
+                status_code=409,
+                detail="Sleep is disabled until the machine dependencies and safety interlocks are verified by OT staff",
+            )
+        if machine_type == "hydraulic_press" and latest_status[machine_id].get("state") == "pressing":
+            raise HTTPException(status_code=409, detail="A hydraulic press cannot be put to sleep during a press cycle")
+        check_starts_left_for_machine(machine_id, machine_type)
+
+
+def check_starts_left_for_machine(machine_id: str, machine_type: str) -> None:
+    max_starts = get_machine_settings(machine_id, machine_type)["max_starts_per_hour"]
+    if starts_in_last_hour(machine_id) >= max_starts:
+        raise HTTPException(status_code=409, detail=f"The machine already started {max_starts} times in the last hour")
 
 
 def check_starts_left(machine_id: str) -> None:

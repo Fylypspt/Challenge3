@@ -74,7 +74,7 @@
 
 <article class="card">
     <header>
-        <Icon name={machineType === 'furnace' ? 'furnace' : 'conveyor'} />
+        <Icon name={machineType === 'furnace' ? 'furnace' : machineType === 'hydraulic_press' ? 'settings' : machineType === 'water_pump' ? 'power' : 'conveyor'} />
         <h2>{machineName(machineId)}</h2>
         <MachineState {state} />
     </header>

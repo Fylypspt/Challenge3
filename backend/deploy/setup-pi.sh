@@ -23,6 +23,8 @@ MQTT_PASSWORD=$(new)
 JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
 MQTT_PASSWORD_CONVEYOR_1=$(new)
 MQTT_PASSWORD_FURNACE_1=$(new)
+MQTT_PASSWORD_HYDRAULIC_PRESS_1=$(new)
+MQTT_PASSWORD_WATER_PUMP_1=$(new)
 EOF
 else
     echo "   .env already exists, keeping it"
@@ -30,15 +32,26 @@ fi
 set -a; source "$BACKEND/.env"; set +a
 
 echo "4/6 Mosquitto"
-rm -f /etc/mosquitto/passwd
-touch /etc/mosquitto/passwd
+# Keep existing broker accounts: -b adds or updates only the named user.
+if [ ! -f /etc/mosquitto/passwd ]; then
+    install -m 640 -o root -g mosquitto /dev/null /etc/mosquitto/passwd
+fi
 mosquitto_passwd -b /etc/mosquitto/passwd fastapi "$MQTT_PASSWORD"
 mosquitto_passwd -b /etc/mosquitto/passwd conveyor_1 "$MQTT_PASSWORD_CONVEYOR_1"
 mosquitto_passwd -b /etc/mosquitto/passwd furnace_1 "$MQTT_PASSWORD_FURNACE_1"
+# The press and the pump are optional: only add them when their password is in .env,
+# never with an empty password (an older .env does not have them)
+for machine in hydraulic_press_1 water_pump_1; do
+    variable="MQTT_PASSWORD_${machine^^}"
+    if [ -n "${!variable:-}" ]; then
+        mosquitto_passwd -b /etc/mosquitto/passwd "$machine" "${!variable}"
+    fi
+done
 cp "$BACKEND/mosquitto/acl" /etc/mosquitto/acl
 cp "$BACKEND/deploy/mosquitto-pi.conf" /etc/mosquitto/conf.d/greenfactory.conf
-chown mosquitto:mosquitto /etc/mosquitto/passwd /etc/mosquitto/acl
-chmod 600 /etc/mosquitto/passwd /etc/mosquitto/acl
+# root owns them, the mosquitto group may only read them
+chown root:mosquitto /etc/mosquitto/passwd /etc/mosquitto/acl
+chmod 640 /etc/mosquitto/passwd /etc/mosquitto/acl
 systemctl enable -q mosquitto
 systemctl restart mosquitto
 
