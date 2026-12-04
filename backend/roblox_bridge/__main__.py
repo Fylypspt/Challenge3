@@ -1,17 +1,3 @@
-"""Bridge between the Roblox Studio simulation and the Raspberry Pi.
-
-Roblox Studio can only send HTTP requests, so it posts the status of every simulated machine
-to this small server on the same laptop. The bridge then does exactly what an ESP32 does:
-it logs in to Mosquitto on the Pi with the machine's own user, over TLS on port 8883,
-publishes to factory/<machine_id>/status and passes the dashboard commands back to Roblox.
-
-Run it from the backend folder:
-    python -m roblox_bridge --host greenfactory --cafile C:/Users/<you>/gf-ca/ca.crt
-
-Every simulated machine needs MQTT_PASSWORD_<MACHINE_ID> in backend/.env, for example
-MQTT_PASSWORD_SIM_CONVEYOR_1=...
-"""
-
 import argparse
 import json
 import math

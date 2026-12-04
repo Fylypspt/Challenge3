@@ -1,13 +1,3 @@
-"""One time setup for the Roblox bridge. Run it on the laptop (VS Code: Run Python File).
-
-1. Makes a random MQTT password for every simulated machine and writes it to backend/.env
-2. Logs in to the Pi with SSH (your key) and:
-   - adds the same users to Mosquitto (/etc/mosquitto/passwd)
-   - opens port 8883 on Tailscale for this laptop only
-   - shows the names in the broker certificate, so we know which --host to use
-sudo on the Pi asks for the password of the Pi user, type it in the terminal.
-"""
-
 import re
 import secrets
 import subprocess
