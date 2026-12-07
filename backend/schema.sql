@@ -95,3 +95,9 @@ CREATE TABLE IF NOT EXISTS machine_settings (
     value REAL NOT NULL,
     PRIMARY KEY (machine_id, name)
 );
+
+CREATE TABLE IF NOT EXISTS sessions (
+    jti TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
