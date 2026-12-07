@@ -6,7 +6,7 @@ from pathlib import Path
 
 PI = "hugo@greenfactory"
 LAPTOP_TAILSCALE_IP = "100.124.46.53"
-MACHINES = ["sim_furnace_1", "sim_conveyor_1", "sim_furnace_2", "sim_conveyor_2"]
+MACHINES = ["sim_furnace_1", "sim_conveyor_1", "sim_furnace_2", "sim_conveyor_2", "sim_hydraulic_press_1", "sim_water_pump_1"]
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 

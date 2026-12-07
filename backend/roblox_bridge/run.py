@@ -1,6 +1,3 @@
-"""Starts the Roblox bridge with the Python of backend/.venv (VS Code: Run Python File).
-Stop it with Ctrl+C in the terminal."""
-
 import subprocess
 import sys
 from pathlib import Path
