@@ -268,6 +268,8 @@ sudo bash ~/Challenge3/backend/deploy/setup-pi.sh
 
 The database starts empty. Make a login with `python create_user.py` (in the backend folder, with `.venv` active), or copy a database from your laptop while FastAPI is stopped (`sudo systemctl stop greenfactory`).
 
-**4. Reach it from anywhere (optional).** `deploy/setup-tailscale.sh` installs Tailscale and prints a login link. After that the dashboard is at `http://greenfactory:8000` for every device in your Tailscale network. The ESP32s can't use Tailscale; they connect to the Raspberry Pi over the local Wi-Fi on port 1883.
+**Update it later.** Build the dashboard (`npm run build` in `dashboard`) and run `deploy/update_pi.py` on your laptop. It makes a backup of the database and the old code in `~/gf-backups` on the Pi, copies the new code, installs the Python packages, adds the Mosquitto users of the Roblox simulation and restarts FastAPI. sudo asks for the password of the Pi user.
+
+**4. Reach it from anywhere (optional).** `deploy/setup-tailscale.sh` installs Tailscale and prints a login link. After that the dashboard is at `http://greenfactory:8000` for every device in your Tailscale network. The ESP32s can't use Tailscale; they connect to the Raspberry Pi over the local Wi-Fi on port 8883 with TLS. Port 1883 only listens on the Pi itself, for FastAPI.
 
 **Time.** The Raspberry Pi 4 has no clock battery and sets its time from the internet at boot. The setup script installs chrony, so the Pi is also the time server for the ESP32s (`deploy/chrony-greenfactory.conf`). The ESP32s ask the Pi for the time (`configTime(0, 0, "10.42.0.1")`), so the Pi and the ESP32s always agree and the messages are accepted, also without internet. After a power cut without internet the Pi starts from the last time it saved, so the times in the database can be off until the internet is back. A clock module (RTC) with a battery fixes that.
