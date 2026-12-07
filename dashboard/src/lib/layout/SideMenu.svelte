@@ -18,13 +18,33 @@
 
     const overviewItem = { path: '/overview', label: 'Overview', icon: 'overview' }
 
-    let machineItems = $derived(
-        machines.map((machine) => ({
-            path: `/machines/${machine.machine_id}`,
-            label: machineName(machine.machine_id),
-            icon: machine.machine_type === 'furnace' ? 'furnace' : 'conveyor',
-        })),
-    )
+    const TYPE_LABELS = {
+        conveyor: 'Conveyors',
+        furnace: 'Furnaces',
+        hydraulic_press: 'Hydraulic presses',
+        water_pump: 'Water pumps',
+    }
+
+    /** @param {string} machineType */
+    function typeLabel(machineType) {
+        return TYPE_LABELS[machineType] ?? machineName(machineType)
+    }
+
+    // One group per machine type, so a long list of machines stays easy to scan
+    let machineGroups = $derived.by(() => {
+        /** @type {Map<string, { path: string, label: string, icon: string }[]>} */
+        const groups = new Map()
+        for (const machine of machines) {
+            const items = groups.get(machine.machine_type) ?? []
+            items.push({
+                path: `/machines/${machine.machine_id}`,
+                label: machineName(machine.machine_id),
+                icon: machine.machine_type === 'furnace' ? 'furnace' : 'conveyor',
+            })
+            groups.set(machine.machine_type, items)
+        }
+        return [...groups].map(([type, items]) => ({ type, label: typeLabel(type), items }))
+    })
 
     const otherItems = [
         { path: '/alerts', label: 'Alerts', icon: 'alerts' },
@@ -55,9 +75,44 @@
         }
     }
 
+    const CLOSED_TYPES_KEY = 'side-menu-closed-machine-types'
+
+    function readClosedTypes() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(CLOSED_TYPES_KEY) ?? '[]')
+            return Array.isArray(saved) ? saved.filter((type) => typeof type === 'string') : []
+        } catch {
+            return []
+        }
+    }
+
+    /** @type {string[]} */
+    let closedTypes = $state(readClosedTypes())
+
+    /** @param {string[]} types */
+    function saveClosedTypes(types) {
+        closedTypes = types
+        try {
+            localStorage.setItem(CLOSED_TYPES_KEY, JSON.stringify(types))
+        } catch {
+            // Private window or blocked storage: it just isn't remembered
+        }
+    }
+
+    /** @param {string} type */
+    function toggleType(type) {
+        saveClosedTypes(closedTypes.includes(type) ? closedTypes.filter((t) => t !== type) : [...closedTypes, type])
+    }
+
+    let activeType = $derived(machineGroups.find((group) => group.items.some((link) => link.path === currentPath))?.type)
+
     // Opening a machine from somewhere else (like the overview) shows where you are in the menu
     $effect(() => {
-        if (isOnMachinePage) isMachinesOpen = true
+        if (!isOnMachinePage) return
+        isMachinesOpen = true
+        if (activeType && closedTypes.includes(activeType)) {
+            saveClosedTypes(closedTypes.filter((t) => t !== activeType))
+        }
     })
 
     const managerItems = [
@@ -104,8 +159,30 @@
                 </button>
                 {#if isMachinesOpen}
                     <ul id="side-menu-machines" class="machines">
-                        {#each machineItems as link (link.path)}
-                            {@render item(link)}
+                        {#each machineGroups as group (group.type)}
+                            {@const isOpen = !closedTypes.includes(group.type)}
+                            <li>
+                                <button
+                                    type="button"
+                                    class="group-toggle type-toggle"
+                                    class:has-active={activeType === group.type && !isOpen}
+                                    aria-expanded={isOpen}
+                                    aria-controls="side-menu-type-{group.type}"
+                                    title={isOpen ? `Hide ${group.label.toLowerCase()}` : `Show ${group.label.toLowerCase()}`}
+                                    onclick={() => toggleType(group.type)}
+                                >
+                                    <span class="text">{group.label}</span>
+                                    <span class="count">{group.items.length}</span>
+                                    <span class="chevron" class:open={isOpen}><Icon name="chevron-down" size={18} /></span>
+                                </button>
+                                {#if isOpen}
+                                    <ul id="side-menu-type-{group.type}" class="type-machines">
+                                        {#each group.items as link (link.path)}
+                                            {@render item(link)}
+                                        {/each}
+                                    </ul>
+                                {/if}
+                            </li>
                         {:else}
                             <li class="no-machines">No machines yet</li>
                         {/each}
@@ -236,6 +313,16 @@
         font-size: 15px;
     }
 
+    .type-toggle {
+        height: 40px;
+        font-size: 14px;
+    }
+
+    .type-machines {
+        margin-top: 2px;
+        padding-left: 10px;
+    }
+
     .no-machines {
         padding: 8px 14px;
         color: var(--color-text-faint);
@@ -358,8 +445,13 @@
             bottom: 2px;
         }
 
-        .machines {
+        .machines,
+        .type-machines {
             padding-left: 0;
+        }
+
+        .type-toggle {
+            height: 24px;
         }
 
         a .badge {
