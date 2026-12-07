@@ -88,6 +88,30 @@ async def enforce_same_origin_for_writes(request: Request, call_next):
     return await call_next(request)
 
 
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+        "frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), usb=(), serial=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    skip_csp = request.url.path in {"/docs", "/openapi.json"}
+    for name, value in SECURITY_HEADERS.items():
+        if not (skip_csp and name == "Content-Security-Policy"):
+            response.headers.setdefault(name, value)
+    return response
+
+
 app.include_router(account.router)
 app.include_router(stream.router)
 app.include_router(machines.router)
