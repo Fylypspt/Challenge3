@@ -66,7 +66,7 @@ async def handle_status(client: aiomqtt.Client, topic: str, payload: bytes) -> N
         known_machines[status.machine_id] = machine_type_of(status.machine_id) or status.machine_type
 
     step_wh = step_energy_wh(status)
-    save_reading(status, step_wh)
+    await asyncio.to_thread(save_reading, status, step_wh)
     listener_health["last_saved_at"] = utc_now_iso()
     machine_settings = get_machine_settings(status.machine_id, status.machine_type)
     alerts.check_status(status, machine_settings)
