@@ -124,7 +124,10 @@ def current_user(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="Please log in again")
     if not session_is_open(payload["jti"]):
         raise HTTPException(status_code=401, detail="Please log in again")
-    return {"username": payload["sub"], "role": payload["role"]}
+    account = find_user(payload["sub"])
+    if account is None:
+        raise HTTPException(status_code=401, detail="Please log in again")
+    return {"username": payload["sub"], "role": account["role"]}
 
 
 def manager_only(user: dict = Depends(current_user)) -> dict:
