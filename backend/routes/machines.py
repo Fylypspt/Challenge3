@@ -93,7 +93,12 @@ async def send_command(
     request: Request,
     user: dict = Depends(current_user),
 ):
-    check_command(machine_id, command, user)
+    try:
+        check_command(machine_id, command, user)
+    except HTTPException as error:
+        if machine_type_of(machine_id) is not None:
+            write_audit_log(user["username"], machine_id, audit_action(command), f"Blocked: {error.detail}")
+        raise
     mqtt = request.app.state.mqtt
     if mqtt is None:
         raise HTTPException(status_code=503, detail="No connection to Mosquitto")
