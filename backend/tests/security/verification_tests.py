@@ -41,7 +41,7 @@ def outcome(code: str, oks: list[bool], note: str = "") -> None:
     word = "PASS" if all(oks) else "PARTLY" if any(oks) else "FAIL"
     colour = G if word == "PASS" else Y if word == "PARTLY" else R
     results.append((code, word))
-    print(f"    {B}{colour}{word}{E}  {note}")
+    print(f"    {B}{colour}{word}{E}  {note if word != 'PASS' else ''}")
 
 
 def now(offset_s: float = 0) -> datetime:
@@ -234,11 +234,15 @@ def t08() -> None:
     free = command(press, "sleep", MANAGER)
     got(f"idle, sleep allowed, no starts used: {free[0]} {free[1]}")
     got("503 means every check passed and only the missing Mosquitto stopped it")
+    _, _, log_text = lab.request("GET", "/audit-log", cookie=MANAGER)
+    blocked = [row for row in json.loads(log_text) if row["machine_id"] == press and row["result"].startswith("Blocked")]
+    got(f"refused commands in the audit log: {len(blocked)}, for example: {blocked[-1]['result'] if blocked else 'none'}")
     outcome("T08", [
         expect(defaults["allow_sleep"] == 0 and disabled[0] == 409, "sleep is off by default"),
         expect(pressing[0] == 409, "no sleep during a press cycle"),
         expect(defaults["max_starts_per_hour"] == 10 and limit[0] == 409, "the limit of 10 starts per hour holds"),
         expect(free[0] == 503, "with every condition met the command goes through"),
+        expect(len(blocked) == 3, "the 3 refused commands are in the audit log"),
     ])
 
 
@@ -315,12 +319,17 @@ def t13() -> None:
         alerts.check_status(hot, furnace_settings)
     too_far = (furnace, "temperature") in {(r["machine_id"], r["type"]) for r in alerts.list_alerts(open_only=True)}
     got(f"furnace baking at 150 C, setpoint 190 C: {'temperature alert' if too_far else 'no alert'}")
+    normal, _ = read(message(furnace, "furnace", "baking", zone_temps_c=[190.0], setpoint_c=190.0))
+    with contextlib.redirect_stdout(io.StringIO()):
+        alerts.check_status(normal, furnace_settings)
     missing, _ = read(message(furnace, "furnace", "baking"))
     if missing:
-        alerts.check_status(missing, furnace_settings)
-    missing_alert = (furnace, "temperature") in {(r["machine_id"], r["type"]) for r in alerts.list_alerts(open_only=True)}
+        with contextlib.redirect_stdout(io.StringIO()):
+            alerts.check_status(missing, furnace_settings)
+    missing_alert = any(r["machine_id"] == furnace and "no temperature" in r["message"]
+                        for r in alerts.list_alerts(open_only=True))
     got(f"furnace baking without temperatures: {'accepted' if missing else 'skipped'}, "
-        f"{'temperature alert' if missing_alert else 'no alert'}")
+        f"{'alert, no temperature while heating' if missing_alert else 'no alert'}")
 
     pump = "sim_water_pump_1"
     pump_settings = get_machine_settings(pump, "water_pump")
