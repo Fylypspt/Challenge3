@@ -11,8 +11,11 @@ PI = "hugo@greenfactory"
 ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = ROOT / "backend" / ".env"
 SIM_MACHINES = [
-    "sim_furnace_1", "sim_conveyor_1", "sim_furnace_2", "sim_conveyor_2",
-    "sim_hydraulic_press_1", "sim_water_pump_1",
+    "sim_conveyor_25", "sim_conveyor_26", "sim_conveyor_27", "sim_conveyor_28",
+    "sim_conveyor_29", "sim_conveyor_30", "sim_conveyor_31", "sim_conveyor_32",
+    "sim_furnace_13", "sim_furnace_14", "sim_furnace_15", "sim_furnace_16",
+    "sim_hydraulic_press_1", "sim_hydraulic_press_2", "sim_hydraulic_press_3", "sim_hydraulic_press_4",
+    "sim_water_pump_1",
 ]
 SKIP_DIRS = {".venv", "node_modules", "__pycache__", ".pytest_cache", ".git"}
 SKIP_FILES = {".env", "passwd"}

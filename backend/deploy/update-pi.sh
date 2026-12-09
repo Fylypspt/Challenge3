@@ -58,6 +58,13 @@ if [ -f "$SIM_FILE" ]; then
             echo "   $machine"
         fi
     done < "$SIM_FILE"
+    mapfile -t users < <(cut -d: -f1 /etc/mosquitto/passwd)
+    for user in "${users[@]}"; do
+        if [[ "$user" == sim_* ]] && ! grep -q "^$user=" "$SIM_FILE"; then
+            mosquitto_passwd -D /etc/mosquitto/passwd "$user"
+            echo "   removed $user"
+        fi
+    done
     rm -f "$SIM_FILE"
     chown root:mosquitto /etc/mosquitto/passwd
     chmod 640 /etc/mosquitto/passwd
