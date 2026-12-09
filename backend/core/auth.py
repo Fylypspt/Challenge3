@@ -1,4 +1,5 @@
 import os
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -8,7 +9,7 @@ from pwdlib import PasswordHash
 from pydantic import BaseModel
 
 from core.config import LOGIN_HOURS, LOGIN_LOCK_S, LOGIN_MAX_FAILS
-from core.database import find_user
+from core.database import add_session, close_session, find_user, session_is_open, write_audit_log
 
 COOKIE_NAME = "access_token"
 
@@ -50,20 +51,26 @@ def log_in(form: LoginForm, response: Response, client_host: str | None = None) 
         now = time.monotonic()
         for key in _login_keys(form.username, client_host):
             failed_logins.setdefault(key, []).append(now)
+        write_audit_log(form.username[:64], "dashboard", f"failed log in from {client_host or 'unknown'}", "Refused")
         raise HTTPException(status_code=401, detail="Wrong username or password")
 
     failed_logins.pop((form.username, client_host or "unknown"), None)
     secret = os.environ.get("JWT_SECRET", "")
     if len(secret.encode("utf-8")) < 32:
         raise RuntimeError("JWT_SECRET must contain at least 32 bytes; generate a random secret")
+    jti = secrets.token_urlsafe(16)
+    expires = datetime.now(timezone.utc) + timedelta(hours=LOGIN_HOURS)
+    add_session(jti, user["username"], expires.isoformat(timespec="seconds"))
+    write_audit_log(user["username"], "dashboard", f"log in from {client_host or 'unknown'}", "OK")
     token = jwt.encode(
         {
             "sub": user["username"],
             "role": user["role"],
+            "jti": jti,
             "iat": datetime.now(timezone.utc),
             "iss": "green-factory",
             "aud": "green-factory-dashboard",
-            "exp": datetime.now(timezone.utc) + timedelta(hours=LOGIN_HOURS),
+            "exp": expires,
         },
         os.environ["JWT_SECRET"],
         algorithm="HS256",
@@ -79,28 +86,48 @@ def log_in(form: LoginForm, response: Response, client_host: str | None = None) 
     return {"username": user["username"], "role": user["role"]}
 
 
-def log_out(response: Response) -> None:
+def read_token(token: str) -> dict:
+    secret = os.environ.get("JWT_SECRET", "")
+    if len(secret.encode("utf-8")) < 32:
+        raise jwt.InvalidTokenError("JWT secret is not configured securely")
+    return jwt.decode(
+        token,
+        secret,
+        algorithms=["HS256"],
+        issuer="green-factory",
+        audience="green-factory-dashboard",
+        options={"require": ["exp", "iat", "sub", "role", "iss", "aud", "jti"]},
+    )
+
+
+def log_out(request: Request, response: Response) -> None:
+    token = request.cookies.get(COOKIE_NAME)
+    if token is not None:
+        try:
+            payload = read_token(token)
+        except jwt.InvalidTokenError:
+            payload = None
+        if payload is not None and session_is_open(payload["jti"]):
+            close_session(payload["jti"])
+            client_host = request.client.host if request.client else "unknown"
+            write_audit_log(payload["sub"], "dashboard", f"log out from {client_host}", "OK")
     response.delete_cookie(COOKIE_NAME, httponly=True, secure=True, samesite="strict")
+
 
 def current_user(request: Request) -> dict:
     token = request.cookies.get(COOKIE_NAME)
     if token is None:
         raise HTTPException(status_code=401, detail="Please log in")
     try:
-        secret = os.environ.get("JWT_SECRET", "")
-        if len(secret.encode("utf-8")) < 32:
-            raise jwt.InvalidTokenError("JWT secret is not configured securely")
-        payload = jwt.decode(
-            token,
-            secret,
-            algorithms=["HS256"],
-            issuer="green-factory",
-            audience="green-factory-dashboard",
-            options={"require": ["exp", "iat", "sub", "role", "iss", "aud"]},
-        )
+        payload = read_token(token)
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Please log in again")
-    return {"username": payload["sub"], "role": payload["role"]}
+    if not session_is_open(payload["jti"]):
+        raise HTTPException(status_code=401, detail="Please log in again")
+    account = find_user(payload["sub"])
+    if account is None:
+        raise HTTPException(status_code=401, detail="Please log in again")
+    return {"username": payload["sub"], "role": account["role"]}
 
 
 def manager_only(user: dict = Depends(current_user)) -> dict:

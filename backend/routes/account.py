@@ -12,8 +12,8 @@ async def login(form: LoginForm, request: Request, response: Response):
 
 
 @router.post("/logout")
-async def logout(response: Response):
-    log_out(response)
+async def logout(request: Request, response: Response):
+    log_out(request, response)
     return {"logged_out": True}
 
 

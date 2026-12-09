@@ -12,6 +12,7 @@ open_alerts: dict[tuple[str, str], int] = {}
 # When the product sensor of a conveyor started being blocked
 blocked_since: dict[str, datetime] = {}
 dry_run_since: dict[str, datetime] = {}
+sends_temperatures: set[str] = set()
 
 
 def load_open_alerts() -> None:
@@ -81,6 +82,12 @@ def check_status(status: StatusMessage, machine_settings: dict[str, float]) -> N
 
 
 def check_temperature(status: StatusMessage, margin_c: float) -> None:
+    if status.zone_temps_c is not None:
+        sends_temperatures.add(status.machine_id)
+    elif status.state in TEMPERATURE_CHECK_STATES and status.machine_id in sends_temperatures:
+        open_alert(status.machine_id, "temperature", "The furnace sends no temperature while it is heating")
+        return
+
     can_check = (
         status.state in TEMPERATURE_CHECK_STATES
         and status.zone_temps_c is not None

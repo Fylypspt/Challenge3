@@ -155,6 +155,23 @@ def add_user(username: str, password_hash: str, role: str) -> None:
     db.commit()
 
 
+
+def add_session(jti: str, username: str, expires_at: str) -> None:
+    db.execute("DELETE FROM sessions WHERE expires_at < ?", (utc_now_iso(),))
+    db.execute("INSERT INTO sessions (jti, username, expires_at) VALUES (?, ?, ?)", (jti, username, expires_at))
+    db.commit()
+
+
+def session_is_open(jti: str) -> bool:
+    row = db.execute("SELECT 1 FROM sessions WHERE jti = ? AND expires_at > ?", (jti, utc_now_iso())).fetchone()
+    return row is not None
+
+
+def close_session(jti: str) -> None:
+    db.execute("DELETE FROM sessions WHERE jti = ?", (jti,))
+    db.commit()
+
+
 # Audit log
 
 def write_audit_log(username: str, machine_id: str, action: str, result: str) -> int:

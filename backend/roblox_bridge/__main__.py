@@ -17,7 +17,7 @@ HTTP_PORT = 8770
 MAX_BODY_BYTES = 64 * 1024
 # Only machines with this prefix, so the simulation can never pretend to be the real ESP32s
 MACHINE_ID = re.compile(r"^sim_[a-z0-9_]{1,28}$")
-MACHINE_TYPES = {"conveyor", "furnace"}
+MACHINE_TYPES = {"conveyor", "furnace", "hydraulic_press", "water_pump"}
 REQUIRED_FIELDS = {
     "machine_id": str,
     "machine_type": str,
@@ -35,6 +35,7 @@ OPTIONAL_FIELDS = {
     "setpoint_c": (int, float),
     "recipe": str,
 }
+NUMBER_FIELDS = {"pressure_bar", "oil_temp_c", "oil_level_pct", "flow_l_min", "vibration_mm_s"}
 # Roblox sends this header. A web page in a browser can't add it without the browser asking first,
 # so a random website can't post fake machine data to this laptop.
 BRIDGE_HEADER = "X-GreenFactory-Bridge"
@@ -74,11 +75,14 @@ def check_message(message) -> str | None:
     for field, kind in OPTIONAL_FIELDS.items():
         if field in message and message[field] is not None and not isinstance(message[field], kind):
             return f"{field} has the wrong type"
+    for field in NUMBER_FIELDS:
+        if field in message and message[field] is not None and not is_number(message[field]):
+            return f"{field} is not a number"
     if not MACHINE_ID.match(message["machine_id"]):
         return "machine_id must start with sim_"
     if message["machine_type"] not in MACHINE_TYPES:
         return "unknown machine_type"
-    unknown = set(message) - set(REQUIRED_FIELDS) - set(OPTIONAL_FIELDS) - {"ts"}
+    unknown = set(message) - set(REQUIRED_FIELDS) - set(OPTIONAL_FIELDS) - NUMBER_FIELDS - {"ts"}
     if unknown:
         return f"unknown fields: {', '.join(sorted(unknown))}"
     return None
